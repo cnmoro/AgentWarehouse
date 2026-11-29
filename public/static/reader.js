@@ -19,7 +19,6 @@
   let tabId = null;     // the terminal shown
   let view = 'screen';  // 'screen' | 'agent'
   let conv = null;      // the last conversation received for tabId
-  let convKey = '';
   let poll = 0;
   let font = Number(storage(KEY_FONT)) || 0;
   let clean = storage(KEY_CLEAN) !== '0';
@@ -176,6 +175,14 @@
       body.append(h('div', 'reader-empty', conv.note || 'No messages yet.'));
       return;
     }
+    // Older messages, a page at a time, back to the start of the conversation.
+    if (conv.more) {
+      const older = button('reader-older', loadingOlder ? 'Loading…' : `Load older messages (${conv.messages.length} shown)`, undefined, askOlder);
+      older.disabled = loadingOlder;
+      body.append(older);
+    } else if (conv.messages.length > 1) {
+      body.append(h('div', 'reader-note reader-start', 'Start of the conversation'));
+    }
     for (const m of conv.messages) {
       const card = h('article', `reader-msg ${m.role}`);
       const head = h('div', 'reader-msg-head');
@@ -187,19 +194,22 @@
     }
   }
 
-  function render() {
-    renderHead();
+  // `keep`: 'bottom' (the newest in view, as in the terminal) or 'place' (older messages were added above: what was
+  // on screen stays where it was).
+  function render(keep = 'bottom') {
     const body = el.querySelector('.reader-body');
+    const fromBottom = body.scrollHeight - body.scrollTop;
+    renderHead();
     body.textContent = '';
     if (view === 'agent' && conv && conv.agent) renderAgent(body); else renderScreen(body);
-    body.scrollTop = body.scrollHeight; // the newest at the bottom, as in the terminal
+    body.scrollTop = keep === 'place' ? body.scrollHeight - fromBottom : body.scrollHeight;
   }
 
   function setView(v) {
     view = v;
     storage(KEY_TAB, v);
     render();
-    if (v === 'agent') ask();
+    if (v === 'agent') ask(FIRST);
   }
 
   function copyLast() {
@@ -209,25 +219,62 @@
 
   // The server can read agents' conversations (its hello may have come before this script ran).
   const agentOn = () => Array.isArray(state.features) && state.features.includes('agent-log');
+  const FIRST = 100; // messages asked for when it opens, and per "Load older"
+  const NEWEST = 20; // asked for every few seconds, to add what is new
+  let loadingOlder = false;
 
-  function ask() {
-    if (agentOn() && tabId) send({ t: 'agentLog', id: tabId });
+  function ask(limit = NEWEST, before = 0) {
+    if (agentOn() && tabId) send({ t: 'agentLog', id: tabId, limit, before });
   }
+  function askOlder() {
+    if (!conv || !conv.messages || loadingOlder) return;
+    loadingOlder = true;
+    ask(FIRST, conv.messages.length);
+    render('place');
+  }
+
+  const keyOf = (m) => `${m.role}|${m.at}|${m.text.length}`;
 
   function onAgentLog(msg) {
     if (!el || el.hidden || msg.id !== tabId) return;
-    const next = msg.agent ? msg : null;
-    const key = next ? `${next.agent}|${next.messages.length}|${next.messages.at(-1)?.text.length || 0}|${next.note || ''}` : '';
     const first = conv === null;
-    if (key === convKey && !first) return;
-    // A new message arrived: redraw, unless the reader is in the middle of a selection.
+    if (!msg.agent) {
+      conv = { agent: null };
+      if (view === 'agent') view = 'screen';
+      if (first) render();
+      return;
+    }
+    if (first || !conv.agent) {
+      conv = { ...msg, messages: msg.messages || [] };
+      // With an agent running, its messages are what is worth reading; the screen is a tab away.
+      if (storage(KEY_TAB) !== 'screen') view = 'agent';
+      render();
+      return;
+    }
+    const have = new Set(conv.messages.map(keyOf));
+    const fresh = (msg.messages || []).filter((m) => !have.has(keyOf(m)));
+    if (msg.before > 0) {
+      // An older page: it goes above what is shown.
+      loadingOlder = false;
+      conv.messages = [...fresh, ...conv.messages];
+      conv.more = msg.more;
+      if (view === 'agent') render('place');
+      return;
+    }
+    if (!fresh.length) return;
+    conv.messages.push(...fresh);
+    conv.title = msg.title || conv.title;
+    // New messages: redraw, unless the reader is in the middle of a selection (they show on the next one).
     const sel = window.getSelection();
-    if (!first && view === 'agent' && sel && !sel.isCollapsed && el.contains(sel.anchorNode)) return;
-    conv = next || { agent: null };
-    convKey = key;
-    if (!next && view === 'agent') view = 'screen';
-    if (first && next && storage(KEY_TAB) === 'agent') view = 'agent';
-    render();
+    if (view === 'agent' && sel && !sel.isCollapsed && el.contains(sel.anchorNode)) {
+      conv.messages.splice(-fresh.length);
+      return;
+    }
+    if (view === 'agent') {
+      const body = el.querySelector('.reader-body');
+      const atBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
+      render(atBottom ? 'bottom' : 'place');
+    }
   }
 
   function open() {
@@ -235,13 +282,13 @@
     if (!state.active || !terminalsOnScreen()) return;
     tabId = state.active;
     conv = null;
-    convKey = '';
+    loadingOlder = false;
     view = 'screen';
     setFont(font || (mobile.matches ? 14 : state.fontSize || 14));
     el.hidden = false;
     btn.classList.add('on');
     render();
-    ask();
+    ask(FIRST);
     clearInterval(poll);
     // While it is open the agent's new messages come in by themselves.
     poll = setInterval(() => { if (view === 'agent') ask(); }, POLL_MS);

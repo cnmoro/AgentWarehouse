@@ -1351,3 +1351,10 @@ body.resizing #main { pointer-events: none; }
   font: inherit; font-size: 12px; cursor: pointer;
 }
 #select-badge[hidden] { display: none; }
+.reader-older {
+  display: block; margin: 0 auto 12px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--panel-2); color: var(--text); font: inherit; font-size: 12px; cursor: pointer;
+}
+.reader-older:hover:not(:disabled), .reader-older:focus-visible { border-color: var(--accent); outline: none; }
+.reader-older:disabled { opacity: .6; cursor: progress; }
+.reader-start { text-align: center; }

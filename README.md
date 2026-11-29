@@ -340,7 +340,9 @@ while selecting on a phone; double and triple click and Shift+click on a desktop
 - **Agent** appears when Claude Code, Codex or OpenCode runs in the terminal: its messages, read from the files the
   agent keeps (Claude's transcript, Codex's session files, OpenCode's database), so each answer comes whole, without
   the terminal's wrapping or borders, however long it is. Each message has **Copy** and **→ Notes**; **Copy last
-  answer** is at the top. New messages come in by themselves while it is open.
+  answer** is at the top. It opens on this tab when an agent is running, with the latest 100 messages;
+  **Load older messages** at the top goes further back, a page at a time, to the start of the conversation. Text can
+  be selected across messages. New messages come in by themselves while it is open.
 
 Esc or ✕ closes it.
 

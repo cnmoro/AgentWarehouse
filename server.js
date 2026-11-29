@@ -620,7 +620,7 @@ function handleMessage(client, raw) {
       break;
     case 'agentLog': {
       // The conversation of the agent running in this terminal, from its own files (the reader's Agent view).
-      const conv = tab && tab.alive && tab.pty ? agents.conversation(tab.pty.pid) : null;
+      const conv = tab && tab.alive && tab.pty ? agents.conversation(tab.pty.pid, { before: num(msg.before) || 0, limit: num(msg.limit) || undefined }) : null;
       send(client, { t: 'agentLog', id: tab ? tab.id : null, ...(conv || { agent: null }) });
       break;
     }
