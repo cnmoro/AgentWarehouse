@@ -165,6 +165,8 @@ function connect() {
         $('#who').textContent = msg.email;
         $('#who').title = msg.email;
         if (msg.scrollback > 0) state.scrollback = msg.scrollback;
+        // Kept for the scripts loaded after this one, which may run after the hello arrived.
+        state.features = Array.isArray(msg.features) ? msg.features : [];
         if (msg.maxTabs > 0) MAX_TABS = msg.maxTabs;
         // Older servers have no file browser: its button stays hidden.
         if (typeof Files !== 'undefined') {
@@ -181,6 +183,7 @@ function connect() {
         // Older servers keep no notes: the pad keeps its text in the browser only.
         if (window.Notes) window.Notes.setServer(Array.isArray(msg.features) && msg.features.includes('notes'));
         if (window.UsagePanel) window.UsagePanel.setAvailable(Array.isArray(msg.features) && msg.features.includes('usage'));
+        if (window.Reader) window.Reader.setAgentLog(Array.isArray(msg.features) && msg.features.includes('agent-log'));
         break;
       case 'list': onList(msg.tabs, msg.groups, msg.folders); break;
       case 'snap': onSnapshot(msg); break;
@@ -191,6 +194,7 @@ function connect() {
       case 'error': toast(msg.msg); break;
       case 'notes': if (window.Notes) window.Notes.fromServer(msg); break;
       case 'usage': if (window.UsagePanel) window.UsagePanel.update(msg); break;
+      case 'agentLog': if (window.Reader) window.Reader.onAgentLog(msg); break;
       case 'touched': onTouched(msg); break;
       case 'layouts': state.layouts = Array.isArray(msg.list) ? msg.list : []; renderLayouts(); break;
       case 'pong': break;
@@ -374,7 +378,7 @@ function createView(id) {
     if (e.button !== 0) return;
     setTimeout(() => {
       const text = term.hasSelection() ? term.getSelection() : '';
-      if (text.trim()) copyAndTell(text);
+      if (text.trim()) copyAndTell(cleanText(text));
     }, 0);
   });
   // OSC 52: programs that do their own selection (claude, codex, tmux, vim
@@ -406,9 +410,12 @@ function createView(id) {
 
   addTouchScroll(el, term);
   addFastWheel(el, term);
+  addSelectMode(el, term);
 
-  const view = { id, term, fit, el, webgl: null, attached: false, seq: 0, ackPending: 0, ackTimer: null, actTimer: null, actSince: 0 };
+  const view = { id, term, fit, el, webgl: null, attached: false, seq: 0, ackPending: 0, ackTimer: null, actTimer: null, actSince: 0, frozen: null };
   state.views.set(id, view);
+  term.onSelectionChange(() => selectionChanged(view));
+  term.onData(() => thawView(view)); // typing: the screen is live again
   return view;
 }
 
@@ -475,11 +482,34 @@ function selectCells(term, a, b) {
   term.select(lo.col, lo.row, cellIndex(term, hi) - cellIndex(term, lo) + 1);
   touchSel = { term, lo: { ...lo }, hi: { ...hi } };
 }
+// Whole lines from row `a` to row `b` (either order), in line mode: taps on other lines extend it.
+function selectLines(term, a, b) {
+  selectCells(term, { col: 0, row: Math.min(a, b) }, { col: term.cols - 1, row: Math.max(a, b) });
+  touchSel.lines = true;
+}
+
+// A finger held near the top or bottom edge of the terminal while selecting scrolls the history that way, so a
+// selection can run past one screen. `again` redoes the selection at the finger after each step.
+let edge = null; // { timer, dir }
+function edgeScroll(term, y, again) {
+  const r = screenOf(term).getBoundingClientRect();
+  const zone = Math.max(24, r.height * 0.08);
+  const dir = term.buffer.active.type !== 'normal' ? 0 : y < r.top + zone ? -1 : y > r.bottom - zone ? 1 : 0;
+  if (edge && edge.dir === dir) { edge.again = again; return; }
+  stopEdgeScroll();
+  if (!dir) return;
+  edge = { dir, again, timer: setInterval(() => { term.scrollLines(dir); edge.again(); }, 70) };
+}
+function stopEdgeScroll() {
+  if (edge) clearInterval(edge.timer);
+  edge = null;
+}
 
 const selBar = document.createElement('div');
 selBar.id = 'selbar';
 selBar.hidden = true;
-selBar.innerHTML = '<button data-a="copy">Copy</button><button data-a="line">Line</button><button data-a="x" aria-label="Cancel selection">✕</button>';
+selBar.innerHTML = '<button data-a="copy">Copy</button><button data-a="line" title="Whole lines; then tap other lines to add them">Lines</button>'
+  + '<button data-a="notes" title="Put it in the Notes pad">→ Notes</button><button data-a="x" aria-label="Cancel selection">✕</button>';
 document.body.appendChild(selBar);
 // Handles at both ends of the selection, to pull it longer or shorter.
 const handles = ['lo', 'hi'].map((end) => {
@@ -496,10 +526,16 @@ selBar.addEventListener('click', (e) => {
   const act = e.target.closest('button')?.dataset.a;
   const term = touchSel && touchSel.term;
   if (!act || !term) return;
-  if (act === 'copy') { copyAndTell(term.getSelection()); term.clearSelection(); hideSelBar(); }
+  if (act === 'copy') { copyAndTell(cleanText(term.getSelection())); term.clearSelection(); hideSelBar(); }
   else if (act === 'line') {
-    selectCells(term, { col: 0, row: touchSel.lo.row }, { col: term.cols - 1, row: touchSel.hi.row });
+    selectLines(term, touchSel.lo.row, touchSel.hi.row);
     showSelBar(term);
+    toast('Tap other lines to add them to the selection.', 2200);
+  } else if (act === 'notes') {
+    const text = cleanText(term.getSelection());
+    term.clearSelection();
+    hideSelBar();
+    if (window.Notes && text) { window.Notes.open(); window.Notes.insert(text); }
   } else { term.clearSelection(); hideSelBar(); }
 });
 handles.forEach((h, i) => {
@@ -510,14 +546,21 @@ handles.forEach((h, i) => {
     e.preventDefault();
     const { term } = touchSel;
     const t = e.touches[0];
-    const ch = screenOf(term).getBoundingClientRect().height / term.rows;
-    // The handle hangs below its cell: the cell being pointed at is the row above the finger.
-    const c = cellAtPoint(term, t.clientX, t.clientY - 14 - ch / 2);
+    const x = t.clientX;
+    const y = t.clientY;
+    const lines = touchSel.lines;
     const other = handleDrag === 'lo' ? touchSel.hi : touchSel.lo;
-    selectCells(term, c, other);
-    placeHandles(term);
+    const redo = () => {
+      const ch = screenOf(term).getBoundingClientRect().height / term.rows;
+      // The handle hangs below its cell: the cell being pointed at is the row above the finger.
+      const c = cellAtPoint(term, x, y - 14 - ch / 2);
+      if (lines) selectLines(term, c.row, other.row); else selectCells(term, c, other);
+      placeHandles(term);
+    };
+    redo();
+    edgeScroll(term, y, redo);
   }, { passive: false });
-  const end_ = () => { if (handleDrag && touchSel) { handleDrag = null; showSelBar(touchSel.term); } };
+  const end_ = () => { stopEdgeScroll(); if (handleDrag && touchSel) { handleDrag = null; showSelBar(touchSel.term); } };
   h.addEventListener('touchend', end_);
   h.addEventListener('touchcancel', end_);
 });
@@ -614,11 +657,14 @@ function addTouchScroll(el, term) {
     else selectBetween(selecting.from, selecting.to);
   };
 
+  let tapAt = 0;
   el.addEventListener('touchstart', (e) => {
     cancelAnimationFrame(coast);
     clearTimeout(hold);
     touching = 1;
-    if (touchSel && touchSel.term === term && !selecting) { term.clearSelection(); hideSelBar(); }
+    tapAt = e.timeStamp;
+    // In line mode the selection stays while scrolling and tapping (a tap adds that line); otherwise a touch ends it.
+    if (touchSel && touchSel.term === term && !selecting && !touchSel.lines) { term.clearSelection(); hideSelBar(); }
     lastY = e.touches.length === 1 ? e.touches[0].clientY : null;
     lastT = e.timeStamp;
     velocity = 0;
@@ -641,7 +687,10 @@ function addTouchScroll(el, term) {
     if (e.touches.length !== 1) { clearTimeout(hold); return; }
     const t = e.touches[0];
     if (selecting) {
-      extendTo(t.clientX, t.clientY);
+      const x = t.clientX;
+      const y = t.clientY;
+      extendTo(x, y);
+      edgeScroll(term, y, () => extendTo(x, y));
       e.preventDefault();
       return;
     }
@@ -660,7 +709,19 @@ function addTouchScroll(el, term) {
 
   el.addEventListener('touchend', (e) => {
     clearTimeout(hold);
+    stopEdgeScroll();
     setTimeout(() => { touching = 0; }, 700);
+    // Line mode: a tap (not a scroll, not a long press) on another line takes the selection to it.
+    if (!selecting && !scrolling && touchSel && touchSel.term === term && touchSel.lines && e.timeStamp - tapAt < 400) {
+      const t = e.changedTouches[0];
+      const row = cellAt(t.clientX, t.clientY).row;
+      selectLines(term, Math.min(touchSel.lo.row, row), Math.max(touchSel.hi.row, row));
+      if (e.cancelable) e.preventDefault();
+      noMouseUntil = Date.now() + 800;
+      showSelBar(term);
+      lastY = null;
+      return;
+    }
     if (selecting) {
       selecting = null;
       lastY = null;
@@ -691,6 +752,7 @@ function addTouchScroll(el, term) {
   term.onScroll(() => { if (touchSel && touchSel.term === term) { placeHandles(term); if (!selBar.hidden) showSelBar(term); } });
   el.addEventListener('touchcancel', () => {
     clearTimeout(hold);
+    stopEdgeScroll();
     cancelAnimationFrame(coast);
     lastY = null;
     selecting = null;
@@ -714,6 +776,7 @@ function disposeView(id) {
   if (!v) return;
   clearTimeout(v.ackTimer);
   clearTimeout(v.actTimer);
+  if (v.frozen) clearTimeout(v.frozen.timer); // a snapshot replaces what was held
   // A blinking cursor's timer keeps a disposed terminal alive; stop it first.
   v.term.options.cursorBlink = false;
   if (v.webgl) { try { v.webgl.dispose(); } catch { /* already gone */ } }
@@ -860,6 +923,15 @@ function onSnapshot({ id, d, seq, cols, rows, more }) {
 function onOutput(id, d) {
   const v = state.views.get(id);
   if (!v) return;
+  if (v.frozen) {
+    // Held for the selection, but acknowledged now so the program is never slowed down.
+    v.frozen.chunks.push(d);
+    v.frozen.size += d.length;
+    updateFreezePill(v);
+    ack(v, d.length);
+    if (v.frozen.size > FREEZE_MAX) thawView(v);
+    return;
+  }
   v.term.write(d, () => ack(v, d.length));
   if (!isShown(id)) noteOutput(v);
 }
@@ -1114,6 +1186,101 @@ async function copyAndTell(text) {
   }
 }
 
+// Text as the agents draw it, made fit to paste: the borders of their boxes (│ … │, ╭──╮), Claude Code's markers
+// (⏺ before an answer, ⎿ before a tool's result), spaces at line ends and the margin common to every line are
+// removed. Lines the terminal wrapped come joined already (xterm's selection does that).
+const BOX_LINE = /^[\s─━┄┅┈┉╌╍═│┃║╭╮╯╰┌┐└┘├┤┬┴┼╔╗╚╝╠╣╦╩╬╞╡╪▔▁]+$/;
+function cleanText(text) {
+  let lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+  lines = lines.filter((l) => !(l.trim() && BOX_LINE.test(l)));
+  lines = lines.map((l) => {
+    let x = l.replace(/\s+$/, '');
+    if (/^\s*[│┃║]/.test(x)) x = x.replace(/^(\s*)[│┃║] ?/, '$1').replace(/ ?[│┃║]$/, '');
+    // A marker becomes blank space, so the lines under it (indented to the text after it) stay aligned with it.
+    x = x.replace(/^(\s*)[⏺⎿]( *)/, (m, sp, after) => sp + ' '.repeat(1 + after.length));
+    return x.replace(/\s+$/, '');
+  });
+  const margins = lines.filter((l) => l.trim()).map((l) => l.match(/^ */)[0].length);
+  const cut = margins.length ? Math.min(...margins) : 0;
+  if (cut) lines = lines.map((l) => l.slice(cut));
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '');
+}
+window.cleanText = cleanText;
+
+// ---- While text is selected, the terminal stops drawing new output (agents redraw all the time, which would move
+// or wipe the selection): it is kept, acknowledged so the program never waits, and drawn when the selection ends,
+// when something is typed, or FREEZE_MS after the selection last changed. A pill on the pane says so.
+const FREEZE_MS = 10 * 1000;
+const FREEZE_MAX = 4 * 1024 * 1024; // characters kept; past this the output is drawn anyway
+function selectionChanged(v) {
+  if (state.views.get(v.id) !== v) return;
+  if (!v.term.hasSelection()) { thawView(v); return; }
+  if (!v.frozen) {
+    v.frozen = { chunks: [], size: 0, timer: 0, pill: null };
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = 'freeze-pill';
+    pill.title = 'New output is held so the selection stays put. Click (or type, or clear the selection) to show it.';
+    pill.onmousedown = (e) => e.preventDefault(); // keep the selection
+    pill.onclick = () => thawView(v);
+    v.el.append(pill);
+    v.frozen.pill = pill;
+    updateFreezePill(v);
+  }
+  clearTimeout(v.frozen.timer);
+  v.frozen.timer = setTimeout(() => thawView(v), FREEZE_MS);
+}
+function updateFreezePill(v) {
+  const f = v.frozen;
+  if (!f) return;
+  f.pill.textContent = f.size ? `⏸ Paused while selecting · new output waiting` : '⏸ Paused while selecting';
+}
+function thawView(v) {
+  const f = v && v.frozen;
+  if (!f) return;
+  v.frozen = null;
+  clearTimeout(f.timer);
+  f.pill.remove();
+  if (f.chunks.length && state.views.get(v.id) === v) v.term.write(f.chunks.join(''));
+}
+
+// ---- Select mode: dragging selects text even in programs that take the mouse (claude, codex, vim, tmux), as
+// holding Shift (Option on a Mac) does. Ctrl+Shift+S or the reader's button turns it on and off; per page.
+let selectMode = false;
+const selectBadge = document.createElement('button');
+selectBadge.type = 'button';
+selectBadge.id = 'select-badge';
+selectBadge.hidden = true;
+selectBadge.textContent = 'Select mode · Ctrl+Shift+S to leave';
+selectBadge.onclick = () => setSelectMode(false);
+$('#main').append(selectBadge);
+function setSelectMode(on) {
+  selectMode = on;
+  selectBadge.hidden = !on;
+  selectBadge.textContent = `Select mode · ${isMac ? '⌘' : 'Ctrl+'}Shift+S to leave`;
+  toast(on ? 'Select mode: drag to select, even where a program takes the mouse.' : 'Select mode off.', 2200);
+  focusActive();
+}
+function addSelectMode(el, term) {
+  const forced = new WeakSet();
+  for (const type of ['mousedown', 'mousemove', 'mouseup']) {
+    el.addEventListener(type, (e) => {
+      if (!selectMode || forced.has(e) || e.button !== 0 || term.modes.mouseTrackingMode === 'none') return;
+      if (isMac ? e.altKey : e.shiftKey) return;
+      // The same event again, with the modifier xterm reads as "select, do not report to the program".
+      const copy = new MouseEvent(type, {
+        bubbles: true, cancelable: true, view: window, detail: e.detail, screenX: e.screenX, screenY: e.screenY,
+        clientX: e.clientX, clientY: e.clientY, button: e.button, buttons: e.buttons, ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey, shiftKey: isMac ? e.shiftKey : true, altKey: isMac ? true : e.altKey,
+      });
+      forced.add(copy);
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      e.target.dispatchEvent(copy);
+    }, true);
+  }
+}
+
 function setFontSize(size) {
   state.fontSize = Math.max(8, Math.min(32, size));
   storage('wt.fontSize', String(state.fontSize));
@@ -1127,9 +1294,10 @@ function handleKey(term, e) {
   if (e.type !== 'keydown') return true;
   const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
 
-  // Ctrl+C copies when text is selected; otherwise it goes to the program (SIGINT).
+  // Ctrl+C copies when text is selected (cleaned of the agents' borders and margins, see cleanText); otherwise it
+  // goes to the program (SIGINT). Ctrl+Shift+C always copies, exactly as the terminal shows it.
   if (mod && !e.altKey && e.code === 'KeyC' && (e.shiftKey || term.hasSelection())) {
-    copyAndTell(term.getSelection());
+    copyAndTell(e.shiftKey ? term.getSelection() : cleanText(term.getSelection()));
     term.clearSelection();
     e.preventDefault();
     return false;
@@ -1141,6 +1309,18 @@ function handleKey(term, e) {
   // Ctrl+Shift+H: full history of this terminal, beyond the scrollback.
   if (mod && e.shiftKey && !e.altKey && e.code === 'KeyH') {
     histOpen();
+    e.preventDefault();
+    return false;
+  }
+  // Ctrl+Shift+X: the reader (the screen as plain text, and the agent's messages).
+  if (mod && e.shiftKey && !e.altKey && e.code === 'KeyX' && window.Reader) {
+    window.Reader.open();
+    e.preventDefault();
+    return false;
+  }
+  // Ctrl+Shift+S: select mode (dragging selects even where a program takes the mouse).
+  if (mod && e.shiftKey && !e.altKey && e.code === 'KeyS') {
+    setSelectMode(!selectMode);
     e.preventDefault();
     return false;
   }

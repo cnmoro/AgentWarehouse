@@ -406,12 +406,14 @@
   }
 
   // For stt.js: dictation goes into the pad while it is open (not rolled up) and on screen.
-  window.Notes = { isOpen: () => mode === 'open' && onScreen && !el.panel.hidden, insert, fromServer, setServer };
+  window.Notes = { isOpen: () => mode === 'open' && onScreen && !el.panel.hidden, open: () => { if (mode !== 'open') setMode('open'); }, insert, fromServer, setServer };
 
   build();
   // What is on screen changed (app.js), or one of the full-page views opened or closed.
   document.addEventListener('wt:view', render);
   const watch = new MutationObserver(render);
+  // The server's hello may have arrived before this script ran.
+  if (Array.isArray(state.features)) setServer(state.features.includes('notes'));
   for (const sel of ['#empty', '#files', '#vnc', '#ssh']) {
     const n = $(sel);
     if (n) watch.observe(n, { attributes: true, attributeFilter: ['hidden', 'class'] });

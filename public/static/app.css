@@ -1273,3 +1273,81 @@ body.resizing #main { pointer-events: none; }
 .usage-pill-item.warn .usage-pill-pct { color: var(--warn); }
 .usage-pill-item.err .usage-pill-pct { color: var(--err); }
 .usage-pill-item.none .usage-pill-pct { color: var(--muted); }
+
+/* ---------- reader (reader.js): the terminal as page text, and the agent's messages ---------- */
+#read-btn {
+  position: absolute; right: 82px; bottom: 22px; z-index: 6; width: 48px; height: 48px; border-radius: 50%;
+  display: grid; place-items: center; padding: 0; color: var(--text); background: var(--panel-2);
+  border: 1px solid var(--line); box-shadow: 0 2px 10px rgba(0,0,0,.4); opacity: .55; cursor: pointer;
+  transition: opacity .15s, color .15s, border-color .15s;
+}
+#main:has(#mic) #read-btn { right: 142px; }
+#read-btn[hidden] { display: none; }
+#read-btn:hover, #read-btn:focus-visible { opacity: 1; outline: none; border-color: var(--accent); }
+#read-btn.on { opacity: 1; color: var(--accent); border-color: var(--accent); }
+@media (max-width: 700px) {
+  #read-btn { bottom: 58px; right: 74px; }
+  #main:has(#mic) #read-btn { right: 134px; }
+}
+.reader {
+  --reader-font: 14px;
+  position: absolute; inset: 0; z-index: 21; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+}
+.reader[hidden] { display: none; }
+.reader-head {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 10px; border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.reader-tabs { display: flex; gap: 2px; }
+.reader-tab {
+  padding: 5px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer;
+}
+.reader-tab:hover { color: var(--text); background: var(--panel-2); }
+.reader-tab.on { color: var(--text); background: var(--panel-2); box-shadow: inset 0 -2px 0 var(--accent); }
+.reader-tools { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
+.reader-tool {
+  height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2);
+  color: var(--text); font: inherit; font-size: 12px; cursor: pointer;
+}
+.reader-tool:hover, .reader-tool:focus-visible { border-color: var(--accent); outline: none; }
+.reader-tool.on { color: var(--accent); border-color: var(--accent); }
+.reader-close { padding: 0 9px; }
+.reader-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px 24px; outline: none; -webkit-overflow-scrolling: touch; }
+/* Page text: the browser's own selection, with handles and the magnifier on a phone. */
+.reader-text, .reader-msg-text {
+  margin: 0; font-family: var(--mono); font-size: var(--reader-font); line-height: 1.45;
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; cursor: text;
+}
+.reader-note { margin-bottom: 10px; color: var(--muted); font-size: 12px; }
+.reader-link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
+.reader-empty { color: var(--muted); padding: 24px 0; text-align: center; }
+.reader-title { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 10px; }
+.reader-msg { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.reader-msg.user { background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
+.reader-msg-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; }
+.reader-who { font-weight: 600; }
+.reader-msg.user .reader-who { color: var(--accent); }
+.reader-when { color: var(--muted); margin-right: auto; }
+.reader-mini {
+  height: 24px; padding: 0 8px; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: var(--muted);
+  font: inherit; font-size: 11.5px; cursor: pointer;
+}
+.reader-mini:hover, .reader-mini:focus-visible { color: var(--text); border-color: var(--accent); outline: none; }
+@media (max-width: 700px) {
+  .reader-head { padding: 6px 8px; }
+  .reader-body { padding: 10px 12px 80px; }
+  .reader-tool { height: 32px; }
+}
+
+/* ---------- held output while selecting, and select mode ---------- */
+.freeze-pill {
+  position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 7; padding: 4px 12px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--warn) 60%, transparent); background: color-mix(in srgb, var(--panel) 88%, transparent);
+  color: var(--warn); font: inherit; font-size: 12px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.35);
+}
+#select-badge {
+  position: absolute; top: 8px; right: 12px; z-index: 7; padding: 4px 12px; border-radius: 999px;
+  border: 1px solid var(--accent); background: color-mix(in srgb, var(--panel) 88%, transparent); color: var(--accent);
+  font: inherit; font-size: 12px; cursor: pointer;
+}
+#select-badge[hidden] { display: none; }

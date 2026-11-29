@@ -151,7 +151,9 @@ The sidebar lists sessions. Each session has one or more tabs, shown along the t
 | Folders | Drop a session on the middle of another to put both in a new folder, then type its name. Drop more sessions on the folder to add them; drop a session above or below a session outside the folder (or on the empty space at the end) to take it out. Click a folder to open or close it, double-click (or F2) to rename it, and ⇱ (or Delete) to ungroup it (its sessions stay). Folders are kept on the server, like the sessions, so every device shows the same ones; which are open is remembered per browser. |
 | Close | ✕ or Delete; middle-click also closes a tab. Closing a session closes all its tabs. This kills the shells and anything running in them. |
 | Move between tabs | Click. From the keyboard: **Ctrl+Shift+E** jumps to the tab list, then arrow keys and Enter; Esc goes back to the terminal. |
-| Copy | Select with the mouse, then **Ctrl+C**. With nothing selected, Ctrl+C sends an interrupt as usual. **Ctrl+Shift+C** always copies. |
+| Copy | Select with the mouse; it is copied as you let go, and **Ctrl+C** copies it again. Both leave out the borders, markers (⏺, ⎿) and margins the agents draw. **Ctrl+Shift+C** copies exactly what the terminal shows. With nothing selected, Ctrl+C sends an interrupt as usual. While text is selected the terminal holds new output (a pill says so), so an agent redrawing does not move the selection; it is drawn when the selection ends, when you type, or after 10 seconds. |
+| Select mode | **Ctrl+Shift+S**: dragging selects text even in programs that take the mouse (claude, codex, vim, tmux), as holding Shift does. A badge shows while it is on; Ctrl+Shift+S again, or a click on the badge, leaves it. |
+| Reader | **Ctrl+Shift+X**, or the button left of the notes button: see below. |
 | Paste | **Ctrl+V** or **Ctrl+Shift+V**. Bracketed paste is used when the program supports it. |
 | Font size | **Ctrl +**, **Ctrl −**, **Ctrl 0**, or A−/A+ in the sidebar footer |
 | Fast scroll | Hold **Caps Lock** while turning the mouse wheel: it moves 5 times as far, in the scrollback, in programs that take the wheel (claude, less, vim) and in the full history. Pressing Caps Lock still toggles it, as always. Another key can be set per browser with `localStorage.setItem('wt.fastScrollKey', 'AltRight')` (a [key code](https://developer.mozilla.org/en-US/docs/Web/API/UI_Events/Keyboard_event_code_values)). |
@@ -164,7 +166,7 @@ Shortcuts match on the physical key, so they work with any keyboard layout. Beca
 
 The browser keeps some keys for itself, and they never reach the shell: Ctrl+T, Ctrl+N, Ctrl+Tab, Ctrl+PgUp/PgDn and Ctrl+Shift+T/N/W. Ctrl+W would close the page; you get a confirmation first, but it still does not delete a word. Use Alt+Backspace instead.
 
-On a phone, press and hold on the terminal to select the word under your finger (it works inside `claude`, `opencode`, vim too); keep dragging to extend, or lift and pull the two handles at the ends of the selection; a small bar offers **Copy**, **Line** (the whole line) or ✕. The Ctrl key on the key bar applies to the next key you type and then releases by itself (also after 8 seconds, or when you switch tabs). On a phone, a row of keys under the terminal gives Esc, Tab, Ctrl (tap it, then a letter), arrows, and a few symbols that are awkward on phone keyboards. Swipe up and down to scroll: through the history, or, in full-screen programs (claude, opencode, vim, less), as the mouse wheel; a quick flick keeps going for a moment. The sidebar opens at 320 px wide here and its edge can be dragged.
+On a phone, press and hold on the terminal to select the word under your finger (it works inside `claude`, `opencode`, vim too); keep dragging to extend, or lift and pull the two handles at the ends of the selection; a small bar offers **Copy**, **Lines**, **→ Notes** (puts it in the Notes pad) or ✕. Holding the finger (or a handle) near the top or bottom edge scrolls, so a selection can run past one screen. **Lines** makes the selection whole lines; then a tap on another line, even after scrolling, takes the selection to it. For anything longer, the reader is easier. The Ctrl key on the key bar applies to the next key you type and then releases by itself (also after 8 seconds, or when you switch tabs). On a phone, a row of keys under the terminal gives Esc, Tab, Ctrl (tap it, then a letter), arrows, and a few symbols that are awkward on phone keyboards. Swipe up and down to scroll: through the history, or, in full-screen programs (claude, opencode, vim, less), as the mouse wheel; a quick flick keeps going for a moment. The sidebar opens at 320 px wide here and its edge can be dragged.
 
 The browser asks before you leave the page, so a stray Ctrl+W (delete word in bash) doesn't close it. The shells keep running either way.
 
@@ -325,6 +327,23 @@ home folder (`~/.claude/.credentials.json`, `~/.codex/auth.json`, OpenCode's sig
 `~/.local/share/opencode/opencode.db` or a Go API key in its `auth.json`). Nothing is renewed or written: when a
 sign-in has expired the panel says so, and it comes back the next time that tool runs.
 
+### Reader
+
+The button with the lines, left of the notes button (or **Ctrl+Shift+X**), shows the terminal with the keyboard as
+plain page text over the panes, so the browser's own selection works on it: handles, the magnifier and scrolling
+while selecting on a phone; double and triple click and Shift+click on a desktop.
+
+- **Screen** is a snapshot of what the terminal holds (its loaded history, or the current screen of a full-screen
+  program). Lines the terminal wrapped are joined, so the text reflows to the width of the page. The agent drawing
+  meanwhile does not move it; ⟳ takes a new one. **Clean** (on by default) leaves out the agents' borders, markers
+  and margins. **Copy all**, A− and A+ for the text size; older lines are in the full history (Ctrl+Shift+H).
+- **Agent** appears when Claude Code, Codex or OpenCode runs in the terminal: its messages, read from the files the
+  agent keeps (Claude's transcript, Codex's session files, OpenCode's database), so each answer comes whole, without
+  the terminal's wrapping or borders, however long it is. Each message has **Copy** and **→ Notes**; **Copy last
+  answer** is at the top. New messages come in by themselves while it is open.
+
+Esc or ✕ closes it.
+
 ### Notes
 
 The button with the page icon, next to the microphone, opens a small notepad over the terminals for writing a long prompt before sending it. It is a plain text box (no Markdown): select with the mouse or Shift+arrows, copy, paste, undo, and Enter or Shift+Enter for a new line. The title bar names the terminal it sends to, which is the one that has the keyboard; in a split screen, click a pane to change it.
@@ -421,6 +440,7 @@ lib/tls.js           self-signed certificate for HTTPS=1
 lib/layouts.js       saved layouts of panes (DATA_DIR/layouts.json)
 lib/notes.js         the Notes pad's text, one per login (DATA_DIR/notes.json)
 lib/usage.js         plan usage of Claude Code, Codex and OpenCode, polled and pushed to the pages
+lib/agents.js        the conversation of the agent running in a terminal, from the agent's own files
 lib/atomic.js        data files replaced so a power cut leaves the old or the new one
 LICENSE             MIT license
 INSTALL.md          step-by-step installation instructions for an AI agent
