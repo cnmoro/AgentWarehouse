@@ -182,7 +182,7 @@ function connect() {
         }
         // Older servers keep no notes: the pad keeps its text in the browser only.
         if (window.Notes) window.Notes.setServer(Array.isArray(msg.features) && msg.features.includes('notes'));
-        if (window.UsagePanel) window.UsagePanel.setAvailable(Array.isArray(msg.features) && msg.features.includes('usage'));
+        if (window.UsagePanel) window.UsagePanel.setAvailable(Array.isArray(msg.features) && msg.features.includes('usage'), Array.isArray(msg.features) && msg.features.includes('sysmon'));
         if (window.Reader) window.Reader.setAgentLog(Array.isArray(msg.features) && msg.features.includes('agent-log'));
         break;
       case 'list': onList(msg.tabs, msg.groups, msg.folders); break;
@@ -194,6 +194,7 @@ function connect() {
       case 'error': toast(msg.msg); break;
       case 'notes': if (window.Notes) window.Notes.fromServer(msg); break;
       case 'usage': if (window.UsagePanel) window.UsagePanel.update(msg); break;
+      case 'sys': if (window.UsagePanel) window.UsagePanel.updateSys(msg); break;
       case 'agentLog': if (window.Reader) window.Reader.onAgentLog(msg); break;
       case 'touched': onTouched(msg); break;
       case 'layouts': state.layouts = Array.isArray(msg.list) ? msg.list : []; renderLayouts(); break;

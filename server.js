@@ -19,6 +19,7 @@ const tls = require('./lib/tls');
 const { Layouts } = require('./lib/layouts');
 const { Notes } = require('./lib/notes');
 const { Usage } = require('./lib/usage');
+const { SysMon } = require('./lib/sysmon');
 const agents = require('./lib/agents');
 
 // Configuration errors exit with 78 (EX_CONFIG); the systemd unit does not
@@ -322,6 +323,8 @@ const notes = new Notes(DATA_DIR);
 // Plan usage of Claude Code, Codex and OpenCode on this machine, polled while a page is connected.
 const usage = new Usage((data) => { for (const c of clients) send(c, { t: 'usage', ...data }); });
 const usageOn = usage.available();
+// CPU, memory, disks, network, GPU and busiest processes of this machine, sampled while a page is connected.
+const sysmon = new SysMon((data) => { for (const c of clients) send(c, { t: 'sys', ...data }); });
 
 // The desktop: noVNC's WebSocket, relayed to the VNC server (lib/vnc.js).
 const vncWss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 * 1024 });
@@ -509,7 +512,7 @@ function onConnection(ws, session) {
   clients.add(client);
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
-  send(client, { t: 'hello', email: session.email, scrollback: SCROLLBACK, maxTabs: MAX_TABS, features: ['sessions', 'files', 'view', 'vnc', 'vnc-target', 'ssh', 'layouts', 'notes', 'changed-at', 'folders', 'agent-log', ...(usageOn ? ['usage'] : []), ...(vnc.isUp() ? ['vnc-local'] : []), ...(vstream.info().ok ? ['vnc-fluid:' + vstream.info().codecs.join('+') + (vstream.info().nvenc ? '+gpu' : '')] : [])] });
+  send(client, { t: 'hello', email: session.email, scrollback: SCROLLBACK, maxTabs: MAX_TABS, features: ['sessions', 'files', 'view', 'vnc', 'vnc-target', 'ssh', 'layouts', 'notes', 'changed-at', 'folders', 'agent-log', 'sysmon', ...(usageOn ? ['usage'] : []), ...(vnc.isUp() ? ['vnc-local'] : []), ...(vstream.info().ok ? ['vnc-fluid:' + vstream.info().codecs.join('+') + (vstream.info().nvenc ? '+gpu' : '')] : [])] });
   syncClient(client);
   send(client, { t: 'layouts', list: layouts.list() });
   const note = notes.get(client.email);
@@ -518,6 +521,8 @@ function onConnection(ws, session) {
     if (usage.data) send(client, { t: 'usage', ...usage.data });
     usage.watch(true);
   }
+  if (sysmon.data) send(client, { t: 'sys', ...sysmon.data });
+  sysmon.watch(true);
 
   ws.on('message', (raw) => {
     try {
@@ -535,7 +540,7 @@ function onConnection(ws, session) {
     client.subs.clear();
     client.out.clear();
     clients.delete(client);
-    if (!clients.size) usage.watch(false);
+    if (!clients.size) { usage.watch(false); sysmon.watch(false); }
   });
 }
 

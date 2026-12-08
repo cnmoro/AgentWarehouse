@@ -319,8 +319,19 @@ single model, when the plan has one), the windows of the ChatGPT plan Codex uses
 meters of OpenCode Go. Each line shows how much is used and when it resets. The server asks every minute while a
 page is open and pushes the figures to every page, so it keeps itself up to date.
 
-Drag it by its title to move it; – shrinks it to a pill with each tool's highest use, and a click on the pill opens it
-again. Where it sits and whether it is shrunk are remembered per browser.
+Above the plans, the panel shows the machine the server runs on, sampled every 2 seconds while a page is open:
+
+- CPU use and load, with a graph of the last two minutes, and **Disk wait**, the time the CPUs sat idle waiting on
+  disks (when it is high, everything is slow, typing in the terminals included), with how many processes wait;
+- memory in use (file cache not counted), swap, and the GPU's use, memory and temperature when `nvidia-smi` exists;
+- each mounted disk's space, and its reads, writes and how busy it is whenever it is working;
+- the traffic of each network card and VPN (not Docker's bridges), with a graph;
+- the processes using the most CPU (as a share of one core, like `top`) and the one using the most memory.
+
+Hover a line for the details. Click a section's title to fold it.
+
+Drag it by its title to move it; – shrinks it to a pill with CPU, memory and each tool's highest use, and a click on
+the pill opens it again. Where it sits, what is folded and whether it is shrunk are remembered per browser.
 
 The figures come from the same places the tools' own usage screens read, with the sign-in each tool keeps in the
 home folder (`~/.claude/.credentials.json`, `~/.codex/auth.json`, OpenCode's sign-in in
@@ -442,6 +453,7 @@ lib/tls.js           self-signed certificate for HTTPS=1
 lib/layouts.js       saved layouts of panes (DATA_DIR/layouts.json)
 lib/notes.js         the Notes pad's text, one per login (DATA_DIR/notes.json)
 lib/usage.js         plan usage of Claude Code, Codex and OpenCode, polled and pushed to the pages
+lib/sysmon.js        CPU, memory, disks, network, GPU and busiest processes of the machine, sampled for the pages
 lib/agents.js        the conversation of the agent running in a terminal, from the agent's own files
 lib/atomic.js        data files replaced so a power cut leaves the old or the new one
 LICENSE             MIT license
