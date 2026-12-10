@@ -341,14 +341,19 @@ sign-in has expired the panel says so, and it comes back the next time that tool
 ### Office view
 
 **Office**, in the tools at the top of the sidebar, shows the sessions as people in an isometric office drawn in
-pixel art (by the page itself, no image files). Each sidebar folder is a room with its name on a sign, the sessions
-outside folders sit in cubicles on the open floor, and there is a kitchen; rooms grow with the people in them and
-are laid out on their own, so the plan follows the sidebar as sessions and folders change.
+pixel art (by the page itself, no image files). Along the windows at the back is a band of glass-walled rooms: one
+per sidebar folder, with its name on a sign over the door, plus a conference room and a kitchen. Rooms differ in how
+their desks are arranged (face-to-face pods, rows, a private office for a folder of one), in floor, walls, blinds and
+where the door is. The sessions outside folders sit in cubicle pods on the open floor, and the main door opens into a
+reception. The plan is made from the sidebar and changes with it.
 
-- Someone whose terminal is printing types at the keyboard, with code rising from the screen; idle people now and
-  then walk to the water cooler, the printer or the kitchen and back; after 20 quiet minutes they doze off at the
-  desk; an ended session leaves an empty chair. Names float over heads, with a bar for how busy they are.
-- Windows, lights and the wall clocks follow the time of day (◐ switches between the clock, day and night).
+- People are outlined, shaded sprites seen from the front or the back, with walking steps. Someone whose terminal is
+  printing types at the keyboard, with code on a screen facing us or rising from one facing away; idle people now and
+  then walk, around the furniture and through the doors, to the cooler, the coffee machine, the printer, a meeting,
+  the couch or a colleague's desk, and come back; after 20 quiet minutes they doze off on the desk; an ended session
+  leaves an empty chair. Names float over heads, with a bar for how busy they are.
+- Light follows the time of day (◐ switches between the clock, day and night): sun through the blinds with dust in it
+  by day; by night ceiling lamps, screens and vending machines glow.
 - Drag to look around, wheel or pinch to zoom (+, −, 0 and the arrow keys work too), click a room's sign to go to it.
 - Click someone for a speech balloon with their terminal's screen, kept up to date, and a line to type into it
   (Enter sends it); the buttons above it switch between the session's terminals. Double-click someone, or **Open
