@@ -338,31 +338,6 @@ home folder (`~/.claude/.credentials.json`, `~/.codex/auth.json`, OpenCode's sig
 `~/.local/share/opencode/opencode.db` or a Go API key in its `auth.json`). Nothing is renewed or written: when a
 sign-in has expired the panel says so, and it comes back the next time that tool runs.
 
-### Office view
-
-**Office**, in the tools at the top of the sidebar, shows the sessions as people in a pixel-art office seen the way
-Tibia and other old online RPGs show their maps: square tiles seen from above and from the south-east, so walls run
-in two directions and show their tops. The art is the OpenTibia Sprite Pack, original community sprites under
-CC BY 4.0 (authors in `public/static/office/CREDITS.txt`; `tools/office-art/` builds the image). The building stands
-on a lawn. Along the back are the rooms: one per sidebar folder, with its name on a plaque at the door, plus a
-conference room and a kitchen. Each room has its own floor, furniture and door; a folder of one gets a private
-office. The sessions outside folders work at desks on the open floor, and the main door opens into a reception with
-a receptionist and a waiting corner. The plan is made from the sidebar and changes with it; rooms that don't fit in
-one row go to more rows, linked by corridors.
-
-- Everyone sits at a desk with a monitor, seen over their shoulder. While their terminal prints, the screen lights up
-  with code and code rises from it. Idle people now and then walk, tile by tile, around the furniture and through
-  the doors, to the water barrel, the kitchen, the conference room, a sofa or a colleague's desk, and come back.
-  After 20 quiet minutes they doze off. An ended session leaves an empty chair. Names float over heads, coloured by
-  state, with a bar for how busy they are.
-- Light follows the time of day (◐ switches between the clock, day and night); at night the lamps, the lamp posts
-  outside and the working screens light the dark.
-- Drag to look around, wheel or pinch to zoom (+, −, 0 and the arrow keys work too), click a room's plaque to go to
-  it.
-- Click someone for a speech balloon with their terminal's screen, kept up to date, and a line to type into it
-  (Enter sends it); the buttons above it switch between the session's terminals. Double-click someone, or **Open
-  session**, to go to their session. Esc closes the balloon, then the office.
-
 ### Reader
 
 The button with the lines, left of the notes button (or **Ctrl+Shift+X**), shows the terminal with the keyboard as
@@ -478,8 +453,6 @@ lib/tls.js           self-signed certificate for HTTPS=1
 lib/layouts.js       saved layouts of panes (DATA_DIR/layouts.json)
 lib/notes.js         the Notes pad's text, one per login (DATA_DIR/notes.json)
 lib/usage.js         plan usage of Claude Code, Codex and OpenCode, polled and pushed to the pages
-public/static/office.js  the office view (sessions as people in a pixel-art office)
-public/static/office/    its art (OpenTibia Sprite Pack: tibia.png, tibia.json, CREDITS.txt); tools/office-art/ builds it
 lib/sysmon.js        CPU, memory, disks, network, GPU and busiest processes of the machine, sampled for the pages
 lib/agents.js        the conversation of the agent running in a terminal, from the agent's own files
 lib/atomic.js        data files replaced so a power cut leaves the old or the new one
@@ -494,4 +467,4 @@ data/                users.json, tabs.json, history/ (git-ignored)
 
 ## License
 
-[MIT](LICENSE). The bundled libraries (xterm.js, noVNC, marked, DOMPurify and the rest of `package.json`) have their own licenses. The terminal font is [Nordwand Mono](https://github.com/tywr/Nordwand-Mono) by Tanguy Vivier, under the SIL Open Font License 1.1 (`public/static/fonts/NordwandMono-OFL.txt`). The Office view's pixel art is from the [OpenTibia Sprite Pack](https://github.com/peonso/opentibia_sprite_pack), under CC BY 4.0, with its authors listed in `public/static/office/CREDITS.txt`.
+[MIT](LICENSE). The bundled libraries (xterm.js, noVNC, marked, DOMPurify and the rest of `package.json`) have their own licenses. The terminal font is [Nordwand Mono](https://github.com/tywr/Nordwand-Mono) by Tanguy Vivier, under the SIL Open Font License 1.1 (`public/static/fonts/NordwandMono-OFL.txt`).
