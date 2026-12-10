@@ -1,0 +1,726 @@
+Art in this folder (atlas.png, people.png) is open pixel art from the Liberated Pixel Cup (LPC) family, cut,
+recoloured and packed by tools/office-art/ in the Agent Warehouse repository. It keeps the licences of its sources:
+CC-BY-SA 3.0 / 4.0, GPL 3.0 and OGA-BY 3.0 (the packs below list which apply to what). Modified files are shared
+under the same terms. Thanks to every artist named here.
+
+Licences:
+  CC-BY-SA 3.0  https://creativecommons.org/licenses/by-sa/3.0/
+  CC-BY-SA 4.0  https://creativecommons.org/licenses/by-sa/4.0/
+  GPL 3.0       https://www.gnu.org/licenses/gpl-3.0.html
+  OGA-BY 3.0    https://opengameart.org/content/oga-by-30-faq
+
+=== Office, furniture, floors and walls (atlas.png)
+
+Furniture, office things: "LPC Revised - The Office"
+  by Eliza Wyatt (ElizaWy), Lanea Zimmerman (Sharm); submitted by Death's Darling
+  OGA-BY 3.0
+  https://opengameart.org/content/lpc-revised-the-office
+
+Floors: "[LPC] Floors"
+  by bluecarrot16 and others (see below)
+  CC-BY-SA 4.0
+  https://opengameart.org/content/lpc-floors
+
+Walls: "[LPC] Walls"
+  by bluecarrot16 and others (see below)
+  CC-BY-SA 3.0
+  https://opengameart.org/content/lpc-walls
+
+Desks, shelves, tables, chairs, counters: "LPC Wooden Furniture" (clean_furniture.png)
+  by bluecarrot16 and others (see below)
+  CC-BY-SA 3.0 / GPL 3.0
+  https://opengameart.org/content/lpc-wooden-furniture
+
+Sofas, armchairs, ottoman: "LPC Upholstery" (upholstery_1.png)
+  by bluecarrot16, based on works by Lanea Zimmerman (Sharm) and others
+  CC-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0 / OGA-BY 3.0
+  https://opengameart.org/content/lpc-upholstery
+
+Plants, clock, rugs, kitchen pieces: "LPC House Insides" (house_inside_1.png)
+  by Lanea Zimmerman (Sharm), submitted by William.Thompsonj
+  CC-BY-SA 3.0 / GPL 3.0
+  https://opengameart.org/content/lpc-house-insides
+
+Fridge: "LPC simple modern furniture" (fridge.png)
+  by o10001771, with Lanea Zimmerman (Sharm)
+  CC-BY-SA 3.0 / GPL 3.0
+  https://opengameart.org/content/lpc-simple-modern-furniture
+
+--- Credits.txt (from https://opengameart.org/content/lpc-revised-the-office) ---
+
+License: OGA-by 3.0 (CC-by-3.0 with DRM waiver)
+Credit: Eliza Wyatt and Lanea Zimmerman (Sharm)
+Link: https://github.com/ElizaWy/LPC
+------------------------------
+
+
+Bins
+Artist: Eliza Wyatt
+License: OGA-by 3.0
+
+
+Card Table
+Artist: Eliza Wyatt
+License: OGA-by 3.0
+
+
+Coffee Cup
+Artist: Eliza Wyatt
+License: OGA-by 3.0
+
+
+Coffee Maker
+Artist: Eliza Wyatt
+License: OGA-by 3.0
+
+
+Copy Machine & Animated Copy Light
+Artist: Eliza Wyatt
+License: OGA-by 3.0
+
+
+Desk, Ornate
+Artists: Eliza Wyatt, Lanea Zimmerman
+License: OGA-by 3.0 (DRM waived by Lanea Zimmerman)
+Details: Made by Eliza, with pieces of Lanea Zimmerman's cupboards and countertops.
+
+
+Laptop
+Artist: Eliza Wyatt
+License: OGA-by 3.0
+
+
+Mailboxes
+Artist: Eliza Wyatt
+License: OGA-by 3.0
+
+
+Office Portraits
+Artist: Eliza Wyatt, Lanea Zimmerman
+License: OGA-by 3.0 (DRM waived by Lanea Zimmerman)
+Details: Frames by Eliza Wyatt, man's portrait by Eliza Wyatt, woman's portrait by Lanea Zimmerman.
+
+
+Rotary Phones
+Artist: Eliza Wyatt
+License: OGA-by 3.0
+
+
+Shopping Cart
+Artist: Eliza Wyatt
+License: OGA-by 3.0
+
+
+Sink
+Artist: Eliza Wyatt
+License: OGA-by 3.0
+
+
+TV, Widescreen
+Artist: Eliza Wyatt
+License: OGA-by 3.0
+
+
+Water Cooler
+Artist: Eliza Wyatt
+License: OGA-by 3.0
+
+--- CREDITS-floors.txt (from https://opengameart.org/content/lpc-floors) ---
+
+"[LPC] Floors" by bluecarrot16, Lanea Zimmerman (Sharm), William Thompson (William.Thompsonj), Hyptosis, SpiderDave, Cougarmint, Stephen Challener (Redshrike), Bonsaiheldin, Tyler Olsen (Roots), Jetrel, jestan, The Open Surge team (http://opensnc.sourceforge.net), Gaurav Munjal, Reemax, Silveira Neto, bleutailfly, Casper Nilsson, NaRNeRZz, Buch, keith karnage, Arthur Carvalho, Guilherme Vieira (n2liquid), Chris Hamons (maintainer). CC-BY-SA 4.0
+
+Based on:
+
+Liberated Pixel Cup (LPC) Base Assets (sprites & map tiles)
+Lanea Zimmerman (Sharm)
+CC-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0
+http://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+
+[LPC] Arabic Elements
+Lanea Zimmerman (Sharm), commissioned by William Thompson (William.Thompsonj)
+CC-BY 4.0 / CC-BY 3.0 / GPL 3.0 / GPL 2.0 / OGA-BY 3.0
+https://opengameart.org/content/lpc-arabic-elements
+
+LPC: Interior Castle Tiles
+Lanea Zimmerman (Sharm)
+CC-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0 / OGA-BY 3.0
+https://opengameart.org/content/lpc-interior-castle-tiles
+
+Lots of free 2d tiles and sprites by Hyptosis
+Hyptosis
+CC-BY 3.0
+https://opengameart.org/content/lots-of-free-2d-tiles-and-sprites-by-hyptosis
+
+Wallpaper pattern tiles
+SpiderDave
+CC0
+https://opengameart.org/content/wallpaper-pattern-tiles
+
+Wallpaper pattern tiles
+SpiderDave
+CC0
+https://opengameart.org/content/wallpaper-pattern-tiles-0
+
+Patterns and Cursors
+Cougarmint
+CC0
+https://opengameart.org/content/patterns-and-cursors
+
+Patterns and Cursors II
+Cougarmint
+CC0
+https://opengameart.org/content/patterns-and-cursors-ii
+
+RPG Indoor Tileset: Expansion 1
+Redshrike
+CC-BY 3.0 / GPL 3.0 / GPL 2.0 / OGA-BY 3.0
+https://opengameart.org/content/rpg-indoor-tileset-expansion-1
+
+Interior Tileset 16x16
+Bonsaiheldin
+CC-BY-SA 3.0
+https://opengameart.org/content/interior-tileset-16x16
+
+Stone Home Interior Tileset
+Tyler Olsen (Roots), Jetrel
+CC-BY-SA 3.0
+https://opengameart.org/content/stone-home-interior-tileset
+
+Pixel Texture Pack
+jestan
+CC-BY 4.0 / CC-BY 3.0 / CC-BY-SA 4.0 / CC-BY-SA 3.0
+https://opengameart.org/content/pixel-texture-pack
+
+32x32 (and 16x16) RPG Tiles--Forest and some Interior Tiles
+Stephen Challener (Redshrike) and the Open Surge team (http://opensnc.sourceforge.net) commissioned by Gaurav Munjal
+CC-BY 3.0
+https://opengameart.org/content/32x32-and-16x16-rpg-tiles-forest-and-some-interior-tiles
+
+[LPC] House interior and decorations
+Reemax
+CC-BY-SA 3.0 / GPL 3.0 / GPL 2.0
+https://opengameart.org/content/lpc-house-interior-and-decorations
+
+OpenPixels:Characters & Tilesets -Silveira Neto
+Silveira Neto
+CC-BY-SA 3.0
+https://opengameart.org/content/openpixelscharacters-tilesets-silveira-neto
+
+walls and stuff
+bleutailfly
+CC-BY-SA 3.0
+https://opengameart.org/content/walls-and-stuff
+
+LPC C.Nilsson
+Casper Nilsson
+CC-BY-SA 3.0 / GPL 3.0
+https://opengameart.org/content/lpc-cnilsson
+
+Adventure Tileset (Unfinished)
+NaRNeRZz
+CC0
+https://opengameart.org/content/adventure-tileset-unfinished
+
+Outdoor 32x32 tileset
+Buch
+CC0
+https://opengameart.org/content/outdoor-32x32-tileset
+
+Medieval town
+keith karnage
+CC-BY 3.0
+https://opengameart.org/content/medieval-town-0
+
+Exterior 32x32 Town tileset
+Arthur Carvalho, copyright Guilherme Vieira (n2liquid)
+CC-BY-SA 4.0
+https://opengameart.org/content/town-tileset-exterior-32x32
+
+Dungeon Crawl 32x32 tiles
+Chris Hamons (maintainer)
+CC0
+https://opengameart.org/content/dungeon-crawl-32x32-tiles
+
+--- CREDITS-walls.txt (from https://opengameart.org/content/lpc-walls) ---
+
+"[LPC] Walls" by bluecarrot16, Lanea Zimmerman (Sharm), Daniel Armstrong (HughSpectrum), William Thompson (William.Thompsonj), Hyptosis, Zabin, Daniel Cook, Guido Bos, SpiderDave, Cougarmint, Stephen Challener (Redshrike), Matthew Nash, Wolthera van Hövell tot Westerflier (TheraHedwig), Reemax, bleutailfly, NaRNeRZz, Sir Spummington, Casper Nilsson, KnoblePersona. CC-BY-SA 3.0. 
+
+Based on:
+
+Liberated Pixel Cup (LPC) Base Assets (sprites & map tiles)
+Lanea Zimmerman (Sharm)
+CC-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0
+http://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+
+Liberated Pixel Cup (LPC) Base Assets (sprites & map tiles)
+Daniel Armstrong (HughSpectrum)
+CC-BY-SA 3.0 / GPL 3.0
+http://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles#tiles/castlewalls.png
+http://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles#tiles/castlefloors.png
+
+[LPC] Arabic Elements
+Lanea Zimmerman (Sharm), commissioned by William Thompson (William.Thompsonj)
+CC-BY 4.0 / CC-BY 3.0 / GPL 3.0 / GPL 2.0 / OGA-BY 3.0
+https://opengameart.org/content/lpc-arabic-elements
+
+[LPC] Dungeon Elements
+Lanea Zimmerman (Sharm), commissioned by William Thompson (William.Thompsonj)
+CC-BY 4.0 / CC-BY 3.0 / GPL 3.0 / GPL 2.0 / OGA-BY 3.0
+https://opengameart.org/content/lpc-dungeon-elements
+
+[LPC] Adobe Building Set
+Lanea Zimmerman (Sharm), commissioned by William Thompson (William.Thompsonj)
+CC-BY 4.0 / CC-BY 3.0 / GPL 3.0 / GPL 2.0 / OGA-BY 3.0
+https://opengameart.org/content/lpc-adobe-building-set
+
+Castle Tiles for RPG's
+Hyptosis, Zabin, Daniel Cook
+CC-BY 3.0
+http://opengameart.org/content/castle-tiles-for-rpgs
+
+LPC: Interior Castle Tiles
+Lanea Zimmerman (Sharm)
+CC-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0 / OGA-BY 3.0
+https://opengameart.org/content/lpc-interior-castle-tiles
+
+Lots of free 2d tiles and sprites by Hyptosis
+Hyptosis
+CC-BY 3.0
+https://opengameart.org/content/lots-of-free-2d-tiles-and-sprites-by-hyptosis
+
+LPC Compatible Ancient Roman Architecture
+Wolthera van Hövell tot Westerflier (TheraHedwig), Lanea Zimmerman (Sharm) 
+CC-BY-SA 3.0 / GPL 3.0
+https://opengameart.org/content/lpc-compatible-ancient-roman-architecture
+
+Flowers, buildings and boxes; Interior wooden tiles; some old castle stuff
+Guido Bos
+CC-BY-SA 3.0 / GPL 3.0
+https://opengameart.org/content/flowers-buildings-and-boxes-interior-wooden-tiles-some-old-castle-stuff
+
+Wallpaper pattern tiles
+SpiderDave
+CC0
+https://opengameart.org/content/wallpaper-pattern-tiles
+
+Wallpaper pattern tiles
+SpiderDave
+CC0
+https://opengameart.org/content/wallpaper-pattern-tiles-0
+
+Patterns and Cursors
+Cougarmint
+CC0
+https://opengameart.org/content/patterns-and-cursors
+
+Patterns and Cursors II
+Cougarmint
+CC0
+https://opengameart.org/content/patterns-and-cursors-ii
+
+RPG Indoor Tileset: Expansion 1
+Redshrike
+CC-BY 3.0 / GPL 3.0 / GPL 2.0 / OGA-BY 3.0
+https://opengameart.org/content/rpg-indoor-tileset-expansion-1
+
+"RPG Enemies; Bathroom Tiles" 
+Matthew Nash
+CC-BY-SA 3.0 / GPL 3.0
+https://opengameart.org/content/public-toilet-tileset
+
+Pixel Texture Pack
+jestan
+CC-BY 4.0 / CC-BY 3.0 / CC-BY-SA 4.0 / CC-BY-SA 3.0
+https://opengameart.org/content/pixel-texture-pack
+
+[LPC] House interior and decorations
+Reemax
+CC-BY-SA 3.0 / GPL 3.0 / GPL 2.0
+https://opengameart.org/content/lpc-house-interior-and-decorations
+
+walls and stuff
+bleutailfly
+CC-BY-SA 3.0
+https://opengameart.org/content/walls-and-stuff
+
+Tileset and Characters - Unfinished
+NaRNeRZz
+CC0
+https://opengameart.org/content/tileset-and-characters-unfinished
+
+Adventure Tileset (Unfinished)
+NaRNeRZz
+CC0
+https://opengameart.org/content/adventure-tileset-unfinished
+
+Interior Tiles
+Sir Spummington
+CC-BY-SA 3.0 / GPL 3.0
+https://opengameart.org/content/interior-tiles
+
+LPC C.Nilsson
+Casper Nilsson
+CC-BY-SA 3.0 / GPL 3.0
+https://opengameart.org/content/lpc-cnilsson
+
+Steampunk Level Tileset Mega Pack [Level Tileset] [16x16]
+KnoblePersona
+CC-BY 3.0
+https://opengameart.org/content/steampunk-level-tileset-mega-pack-level-tileset-16x16
+
+--- CREDITS-furniture.txt (from https://opengameart.org/content/lpc-wooden-furniture) ---
+
+"LPC Wooden Furniture" by bluecarrot16, Baŝto, Lanea Zimmerman (Sharm), William Thompson, Tuomo Untinen (Reemax), Janna/Lilius/Jannax. Please link back to https://opengameart.org/content/lpc-wooden-furniture . see CREDITS-*.txt. All information in this file must be included.
+
+
+Liberated Pixel Cup (LPC) Base Assets (sprites & map tiles)
+Lanea Zimmerman (Sharm)
+CC-BY-SA 3.0 / GPL 3.0
+http://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+
+LPC: Modified base tiles
+Lanea Zimmerman (Sharm), William Thompson
+CC-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0 / OGA-BY 3.0
+http://opengameart.org/content/lpc-modified-base-tiles
+
+[LPC] House interior and decorations
+Tuomo Untinen (Reemax)
+CC-BY-SA 3.0 / GPL 3.0 / GPL 2.0
+http://opengameart.org/content/lpc-house-interior-and-decorations
+
+Flowers, buildings and boxes; Interior wooden tiles; some old castle stuff
+CC-BY-SA 3.0 / GPL 3.0
+Guido Bos
+https://opengameart.org/content/flowers-buildings-and-boxes-interior-wooden-tiles-some-old-castle-stuff
+
+[LPC] Dungeon Elements
+Lanea Zimmerman (Sharm), William.Thompsonj
+CC-BY 3.0 / GPL 3.0 / GPL 2.0 / OGA-BY 3.0
+https://opengameart.org/content/lpc-dungeon-elements
+
+LPC: Interior Castle Tiles
+Lanea Zimmerman (Sharm)
+CC-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0 / OGA-BY 3.0
+https://opengameart.org/content/lpc-interior-castle-tiles
+
+Home Objects
+Janna/Lilius/Jannax
+CC0
+https://opengameart.org/content/home-objects
+
+[LPC] Clock Animation
+Lanea Zimmerman (Sharm), William.Thompsonj
+CC-BY 3.0 / GPL 3.0
+https://opengameart.org/content/lpc-clock-animation
+
+
+=== People (people.png)
+
+Composed from layers of the Universal LPC Spritesheet Character Generator
+(https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator). Each layer, by its authors:
+
+  beards/beard/5oclock_shadow/idle.png
+  beards/beard/5oclock_shadow/sit.png
+  beards/beard/5oclock_shadow/walk.png
+    by JaidynReiman,Thane Brimhall (pennomi),laetissima
+    CC-BY-SA 3.0,GPL 3.0
+    https://opengameart.org/content/lpc-base-character-expressions
+
+  beards/beard/trimmed/idle.png
+  beards/beard/trimmed/sit.png
+  beards/beard/trimmed/walk.png
+    by ElizaWy
+    OGA-BY 3.0
+    https://github.com/ElizaWy/LPC/tree/main/Characters/Hair
+    https://opengameart.org/content/lpc-expanded-sit-run-jump-more
+
+  beards/mustache/basic/idle.png
+  beards/mustache/basic/sit.png
+  beards/mustache/basic/walk.png
+    by JaidynReiman,Carlo Enrico Victoria (Nemisys)
+    CC-BY-SA 3.0,GPL 3.0
+    https://opengameart.org/content/lpc-brunet-mustache
+
+  body/bodies/female/idle.png
+  body/bodies/female/sit.png
+  body/bodies/female/walk.png
+    by Benjamin K. Smith (BenCreating),bluecarrot16,TheraHedwig,Evert,MuffinElZangano,Durrani,Pierre Vigier (pvigier),ElizaWy,Matthew Krohn (makrohn),Johannes Sjölund (wulax),Stephen Challener (Redshrike)
+    OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+    https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+    https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+    https://opengameart.org/content/lpc-ladies
+    https://opengameart.org/content/lpc-7-womens-shirts
+    https://opengameart.org/content/lpc-jump-expanded
+    https://opengameart.org/content/lpc-be-seated
+    https://opengameart.org/content/lpc-revised-character-basics
+    https://gitlab.com/vagabondgame/lpc-characters
+    https://opengameart.org/content/lpc-male-jumping-animation-by-durrani
+    https://opengameart.org/content/lpc-runcycle-and-diagonal-walkcycle
+
+  body/bodies/male/idle.png
+  body/bodies/male/sit.png
+  body/bodies/male/walk.png
+    by bluecarrot16,JaidynReiman,Benjamin K. Smith (BenCreating),Evert,Eliza Wyatt (ElizaWy),TheraHedwig,MuffinElZangano,Durrani,Johannes Sjölund (wulax),Stephen Challener (Redshrike)
+    OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+    https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+    https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+    https://opengameart.org/content/lpc-male-jumping-animation-by-durrani
+    https://opengameart.org/content/lpc-runcycle-and-diagonal-walkcycle
+    https://opengameart.org/content/lpc-revised-character-basics
+    https://opengameart.org/content/lpc-be-seated
+    https://opengameart.org/content/lpc-runcycle-for-male-muscular-and-pregnant-character-bases-with-modular-heads
+    https://opengameart.org/content/lpc-jump-expanded
+    https://opengameart.org/content/lpc-character-bases
+
+  facial/glasses/glasses/adult/idle.png
+  facial/glasses/glasses/adult/sit.png
+  facial/glasses/glasses/adult/walk.png
+    by ElizaWy
+    OGA-BY 3.0
+    https://github.com/ElizaWy/LPC/tree/main/Characters/Head%20Accessories
+    https://opengameart.org/content/lpc-expanded-sit-run-jump-more
+
+  facial/glasses/round/adult/idle.png
+  facial/glasses/round/adult/sit.png
+  facial/glasses/round/adult/walk.png
+    by bluecarrot16,Thane Brimhall (pennomi),laetissima
+    CC-BY-SA 3.0,GPL 3.0
+    https://opengameart.org/content/clothing-facial-features-and-ui-elements
+    https://opengameart.org/content/lpc-gentleman
+
+  feet/shoes/basic/male/idle.png
+  feet/shoes/basic/male/sit.png
+  feet/shoes/basic/male/walk.png
+    by JaidynReiman,bluecarrot16,Johannes Sjölund (wulax)
+    OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+    https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+    http://opengameart.org/content/lpc-clothing-updates
+    https://opengameart.org/content/lpc-expanded-socks-shoes
+
+  feet/shoes/basic/thin/idle.png
+  feet/shoes/basic/thin/sit.png
+  feet/shoes/basic/thin/walk.png
+    by JaidynReiman,Joe White,Johannes Sjölund (wulax)
+    OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+    https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+    http://opengameart.org/content/lpc-clothing-updates
+    https://opengameart.org/content/lpc-expanded-socks-shoes
+
+  hair/afro/adult/idle.png
+  hair/afro/adult/sit.png
+  hair/afro/adult/walk.png
+    by bluecarrot16
+    CC0
+    https://opengameart.org/content/lpc-hair
+
+  hair/balding/adult/idle.png
+  hair/balding/adult/sit.png
+  hair/balding/adult/walk.png
+  hair/buzzcut/adult/idle.png
+  hair/buzzcut/adult/sit.png
+  hair/buzzcut/adult/walk.png
+    by ElizaWy
+    OGA-BY 3.0
+    https://opengameart.org/content/lpc-hair
+
+  hair/bangs/adult/idle.png
+  hair/bangs/adult/sit.png
+  hair/bangs/adult/walk.png
+  hair/long/adult/idle.png
+  hair/long/adult/sit.png
+  hair/long/adult/walk.png
+  hair/messy1/adult/idle.png
+  hair/messy1/adult/sit.png
+  hair/messy1/adult/walk.png
+  hair/pixie/adult/idle.png
+  hair/pixie/adult/sit.png
+  hair/pixie/adult/walk.png
+  hair/swoop/adult/idle.png
+  hair/swoop/adult/sit.png
+  hair/swoop/adult/walk.png
+    by JaidynReiman,Manuel Riecke (MrBeast)
+    CC-BY-SA 3.0,GPL 3.0
+    https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+    https://opengameart.org/content/lpc-expanded-hair
+
+  hair/bangs_bun/adult/idle.png
+  hair/bangs_bun/adult/sit.png
+  hair/bangs_bun/adult/walk.png
+  hair/bob/adult/idle.png
+  hair/bob/adult/sit.png
+  hair/bob/adult/walk.png
+    by ElizaWy,bluecarrot16
+    CC0
+    https://opengameart.org/content/lpc-hair
+    https://github.com/ElizaWy/LPC/blob/main/Characters/Hair
+    https://opengameart.org/content/lpc-expanded-sit-run-jump-more
+
+  hair/bob_side_part/adult/idle.png
+  hair/bob_side_part/adult/sit.png
+  hair/bob_side_part/adult/walk.png
+    by thecilekli,bluecarrot16,ElizaWy
+    CC0
+    https://opengameart.org/content/lpc-pink-short-hair
+    https://opengameart.org/content/lpc-hair
+    https://github.com/ElizaWy/LPC/blob/main/Characters/Hair
+    https://opengameart.org/content/lpc-expanded-sit-run-jump-more
+
+  hair/curly_short/adult/idle.png
+  hair/curly_short/adult/sit.png
+  hair/curly_short/adult/walk.png
+    by ElizaWy
+    OGA-BY 3.0
+    https://opengameart.org/content/lpc-hair
+    https://opengameart.org/content/lpc-expanded-sit-run-jump-more
+
+  hair/long_straight/adult/idle.png
+  hair/long_straight/adult/sit.png
+  hair/long_straight/adult/walk.png
+    by JaidynReiman,thecilekli,bluecarrot16
+    CC0
+    https://opengameart.org/content/lpc-long-straight-hair-with-12-colors
+    https://opengameart.org/content/lpc-hair
+    https://opengameart.org/content/lpc-expanded-hair
+
+  hair/page/adult/idle.png
+  hair/page/adult/sit.png
+  hair/page/adult/walk.png
+    by Page,Johannes Sjölund (wulax)
+    OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+    https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+    https://opengameart.org/content/lpc-expanded-hair
+
+  hair/parted/adult/idle.png
+  hair/parted/adult/sit.png
+  hair/parted/adult/walk.png
+    by JaidynReiman,Joe White,Manuel Riecke (MrBeast)
+    CC-BY-SA 3.0,GPL 3.0
+    https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+    https://github.com/jrconway3/Universal-LPC-spritesheet/commit/46ddcf05a0e43e7aa6ffd47d350eef0eb529ac24
+    https://opengameart.org/content/lpc-expanded-hair
+
+  hair/plain/adult/idle.png
+  hair/plain/adult/sit.png
+  hair/plain/adult/walk.png
+    by JaidynReiman,Manuel Riecke (MrBeast),Joe White
+    OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+    https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+    https://opengameart.org/content/ponytail-and-plain-hairstyles
+    https://opengameart.org/content/lpc-expanded-hair
+
+  head/heads/human/female/idle.png
+  head/heads/human/female/sit.png
+  head/heads/human/female/walk.png
+    by bluecarrot16,Benjamin K. Smith (BenCreating),Stephen Challener (Redshrike)
+    OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+    https://opengameart.org/content/
+    https://opengameart.org/content/lpc-character-bases
+
+  head/heads/human/male/idle.png
+  head/heads/human/male/sit.png
+  head/heads/human/male/walk.png
+    by bluecarrot16,Benjamin K. Smith (BenCreating),Stephen Challener (Redshrike)
+    OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+    https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+    https://opengameart.org/content/lpc-character-bases
+
+  legs/formal/male/idle.png
+  legs/formal/male/sit.png
+  legs/formal/male/walk.png
+  legs/formal/thin/idle.png
+  legs/formal/thin/sit.png
+  legs/formal/thin/walk.png
+    by bluecarrot16,JaidynReiman,ElizaWy,Johannes Sjölund (wulax),Stephen Challener (Redshrike)
+    OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+    https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+    https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+    https://opengameart.org/content/lpc-2-characters
+    https://opengameart.org/content/lpc-gentleman
+    https://opengameart.org/content/lpc-expanded-pants
+
+  legs/pants/male/idle.png
+  legs/pants/male/sit.png
+  legs/pants/male/walk.png
+    by bluecarrot16,JaidynReiman,ElizaWy,Matthew Krohn (makrohn),Johannes Sjölund (wulax),Stephen Challener (Redshrike)
+    OGA-BY 3.0,GPL 3.0,CC-BY-SA 3.0
+    https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+    https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+    https://opengameart.org/content/lpc-expanded-pants
+
+  legs/pants/thin/idle.png
+  legs/pants/thin/sit.png
+  legs/pants/thin/walk.png
+    by bluecarrot16,JaidynReiman,ElizaWy,Joe White,Matthew Krohn (makrohn),Johannes Sjölund (wulax),Stephen Challener (Redshrike)
+    OGA-BY 3.0,GPL 3.0,CC-BY-SA 3.0
+    https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+    https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+    http://opengameart.org/content/lpc-clothing-updates
+    https://opengameart.org/content/lpc-expanded-pants
+
+  legs/skirts/plain/thin/idle.png
+  legs/skirts/plain/thin/sit.png
+  legs/skirts/plain/thin/walk.png
+    by bluecarrot16,Pierre Vigier (pvigier),Johannes Sjölund (wulax),Ahmad3366,JaidynReiman
+    OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
+    https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+
+  neck/tie/necktie/female/idle.png
+  neck/tie/necktie/female/sit.png
+  neck/tie/necktie/female/walk.png
+  neck/tie/necktie/male/idle.png
+  neck/tie/necktie/male/sit.png
+  neck/tie/necktie/male/walk.png
+    by JaidynReiman,bluecarrot16,Thane Brimhall (pennomi),laetissima,Makrohn
+    CC-BY-SA 3.0,GPL 3.0
+    https://opengameart.org/content/lpc-2-characters
+    https://opengameart.org/content/lpc-gentleman
+
+  torso/clothes/longsleeve/longsleeve2/female/idle.png
+  torso/clothes/longsleeve/longsleeve2/female/sit.png
+  torso/clothes/longsleeve/longsleeve2/female/walk.png
+  torso/clothes/longsleeve/longsleeve2/male/idle.png
+  torso/clothes/longsleeve/longsleeve2/male/sit.png
+  torso/clothes/longsleeve/longsleeve2/male/walk.png
+  torso/clothes/shortsleeve/tshirt/female/idle.png
+  torso/clothes/shortsleeve/tshirt/female/sit.png
+  torso/clothes/shortsleeve/tshirt/female/walk.png
+  torso/clothes/shortsleeve/tshirt/male/idle.png
+  torso/clothes/shortsleeve/tshirt/male/sit.png
+  torso/clothes/shortsleeve/tshirt/male/walk.png
+    by ElizaWy,JaidynReiman,Stephen Challener (Redshrike),Johannes Sjölund (wulax)
+    OGA-BY 3.0
+    https://opengameart.org/content/lpc-revised-character-basics
+    https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing
+    https://opengameart.org/content/lpc-expanded-sit-run-jump-more
+    https://opengameart.org/content/lpc-expanded-simple-shirts
+
+  torso/clothes/longsleeve/longsleeve2_buttoned/female/idle.png
+  torso/clothes/longsleeve/longsleeve2_buttoned/female/sit.png
+  torso/clothes/longsleeve/longsleeve2_buttoned/female/walk.png
+  torso/clothes/longsleeve/longsleeve2_buttoned/male/idle.png
+  torso/clothes/longsleeve/longsleeve2_buttoned/male/sit.png
+  torso/clothes/longsleeve/longsleeve2_buttoned/male/walk.png
+  torso/clothes/longsleeve/longsleeve2_cardigan/female/idle.png
+  torso/clothes/longsleeve/longsleeve2_cardigan/female/sit.png
+  torso/clothes/longsleeve/longsleeve2_cardigan/female/walk.png
+  torso/clothes/longsleeve/longsleeve2_cardigan/male/idle.png
+  torso/clothes/longsleeve/longsleeve2_cardigan/male/sit.png
+  torso/clothes/longsleeve/longsleeve2_cardigan/male/walk.png
+  torso/clothes/longsleeve/longsleeve2_polo/female/idle.png
+  torso/clothes/longsleeve/longsleeve2_polo/female/sit.png
+  torso/clothes/longsleeve/longsleeve2_polo/female/walk.png
+  torso/clothes/longsleeve/longsleeve2_polo/male/idle.png
+  torso/clothes/longsleeve/longsleeve2_polo/male/sit.png
+  torso/clothes/longsleeve/longsleeve2_polo/male/walk.png
+  torso/clothes/shortsleeve/shortsleeve_polo/female/idle.png
+  torso/clothes/shortsleeve/shortsleeve_polo/female/sit.png
+  torso/clothes/shortsleeve/shortsleeve_polo/female/walk.png
+  torso/clothes/shortsleeve/shortsleeve_polo/male/idle.png
+  torso/clothes/shortsleeve/shortsleeve_polo/male/sit.png
+  torso/clothes/shortsleeve/shortsleeve_polo/male/walk.png
+    by ElizaWy,JaidynReiman,Stephen Challener (Redshrike),Johannes Sjölund (wulax)
+    OGA-BY 3.0
+    http://opengameart.org/content/lpc-revised-character-basics
+    https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing
+    https://opengameart.org/content/lpc-expanded-sit-run-jump-more
+    https://opengameart.org/content/lpc-expanded-simple-shirts

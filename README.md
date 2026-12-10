@@ -340,21 +340,23 @@ sign-in has expired the panel says so, and it comes back the next time that tool
 
 ### Office view
 
-**Office**, in the tools at the top of the sidebar, shows the sessions as people in an isometric office drawn in
-pixel art (by the page itself, no image files). Along the windows at the back is a band of glass-walled rooms: one
-per sidebar folder, with its name on a sign over the door, plus a conference room and a kitchen. Rooms differ in how
-their desks are arranged (face-to-face pods, rows, a private office for a folder of one), in floor, walls, blinds and
-where the door is. The sessions outside folders sit in cubicle pods on the open floor, and the main door opens into a
-reception. The plan is made from the sidebar and changes with it.
+**Office**, in the tools at the top of the sidebar, shows the sessions as people in a top-down pixel-art office, in
+the style of old online RPGs, made with open LPC art (authors and licences in `public/static/office/CREDITS.txt`;
+`tools/office-art/` builds the images). Along the windows at the back are the rooms: one per sidebar folder, with
+its name on a plaque at the door, plus a conference room and a kitchen. Each room has its own floor, wallpaper,
+desks and door position; a folder of one gets a private office. The sessions outside folders work at desks on the
+open floor, and the main door opens into a reception with a receptionist and a waiting area. The plan is made from
+the sidebar and changes with it; rooms that don't fit in one row go to more rows, linked by corridors.
 
-- People are outlined, shaded sprites seen from the front or the back, with walking steps. Someone whose terminal is
-  printing types at the keyboard, with code on a screen facing us or rising from one facing away; idle people now and
-  then walk, around the furniture and through the doors, to the cooler, the coffee machine, the printer, a meeting,
-  the couch or a colleague's desk, and come back; after 20 quiet minutes they doze off on the desk; an ended session
-  leaves an empty chair. Names float over heads, with a bar for how busy they are.
-- Light follows the time of day (◐ switches between the clock, day and night): sun through the blinds with dust in it
-  by day; by night ceiling lamps, screens and vending machines glow.
-- Drag to look around, wheel or pinch to zoom (+, −, 0 and the arrow keys work too), click a room's sign to go to it.
+- Someone whose terminal is printing types at their laptop, with code rising from it; idle people now and then walk,
+  around the furniture and through the doors, to the water cooler, the coffee machine, the fridge, the copier, a
+  meeting, the couch or a colleague's desk, and come back; after 20 quiet minutes they doze off; an ended session
+  leaves an empty desk with the laptop shut. Names float over heads, coloured by state, with a bar for how busy
+  they are.
+- Light follows the time of day (◐ switches between the clock, day and night): sun through the windows by day; by
+  night lamps and laptop screens glow.
+- Drag to look around, wheel or pinch to zoom (+, −, 0 and the arrow keys work too), click a room's plaque to go to
+  it.
 - Click someone for a speech balloon with their terminal's screen, kept up to date, and a line to type into it
   (Enter sends it); the buttons above it switch between the session's terminals. Double-click someone, or **Open
   session**, to go to their session. Esc closes the balloon, then the office.
@@ -474,7 +476,8 @@ lib/tls.js           self-signed certificate for HTTPS=1
 lib/layouts.js       saved layouts of panes (DATA_DIR/layouts.json)
 lib/notes.js         the Notes pad's text, one per login (DATA_DIR/notes.json)
 lib/usage.js         plan usage of Claude Code, Codex and OpenCode, polled and pushed to the pages
-public/static/office.js  the office view (isometric pixel-art sessions)
+public/static/office.js  the office view (sessions as people in a pixel-art office)
+public/static/office/    its art (LPC: atlas, people, CREDITS.txt); tools/office-art/ builds it
 lib/sysmon.js        CPU, memory, disks, network, GPU and busiest processes of the machine, sampled for the pages
 lib/agents.js        the conversation of the agent running in a terminal, from the agent's own files
 lib/atomic.js        data files replaced so a power cut leaves the old or the new one
@@ -489,4 +492,4 @@ data/                users.json, tabs.json, history/ (git-ignored)
 
 ## License
 
-[MIT](LICENSE). The bundled libraries (xterm.js, noVNC, marked, DOMPurify and the rest of `package.json`) have their own licenses. The terminal font is [Nordwand Mono](https://github.com/tywr/Nordwand-Mono) by Tanguy Vivier, under the SIL Open Font License 1.1 (`public/static/fonts/NordwandMono-OFL.txt`).
+[MIT](LICENSE). The bundled libraries (xterm.js, noVNC, marked, DOMPurify and the rest of `package.json`) have their own licenses. The terminal font is [Nordwand Mono](https://github.com/tywr/Nordwand-Mono) by Tanguy Vivier, under the SIL Open Font License 1.1 (`public/static/fonts/NordwandMono-OFL.txt`). The Office view's pixel art is open LPC art under CC-BY-SA 3.0 / 4.0, GPL 3.0 and OGA-BY 3.0, with its authors listed in `public/static/office/CREDITS.txt`.
