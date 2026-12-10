@@ -1824,7 +1824,9 @@
     balloon.hidden = false;
     balloon.querySelector('.ob-name').textContent = p.s.name;
     renderBalloonTabs(p);
-    balloon.querySelector('.ob-screen').textContent = p.status === 'gone' ? 'This session has ended.' : '…';
+    const canRead = Array.isArray(state.features) && state.features.includes('screen');
+    balloon.querySelector('.ob-screen').textContent = p.status === 'gone' ? 'This session has ended.'
+      : canRead ? '…' : 'The server running now is older than this page and cannot send a terminal\'s screen here.\nRestart the server to see it; typing below and Open session work already.';
     balloon.querySelector('.ob-run').textContent = '';
     updateBalloonStatus(p);
     askScreen();
@@ -1853,7 +1855,7 @@
   }
   function askScreen() {
     if (!selected || !screenTab) return;
-    if (typeof send === 'function') send({ t: 'screen', id: screenTab, rows: 22 });
+    if (typeof send === 'function' && Array.isArray(state.features) && state.features.includes('screen')) send({ t: 'screen', id: screenTab, rows: 22 });
     const p = people.get(selected.id);
     if (p) updateBalloonStatus(p);
   }
