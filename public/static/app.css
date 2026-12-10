@@ -1392,3 +1392,80 @@ body.resizing #main { pointer-events: none; }
 .reader-older:hover:not(:disabled), .reader-older:focus-visible { border-color: var(--accent); outline: none; }
 .reader-older:disabled { opacity: .6; cursor: progress; }
 .reader-start { text-align: center; }
+
+/* ---------- office view (office.js): the sessions as people in an isometric office ---------- */
+#office { position: fixed; inset: 0; z-index: 60; background: #1c2029; overflow: hidden; outline: none; touch-action: none; }
+#office[hidden] { display: none; }
+#office canvas { position: absolute; left: 0; top: 0; }
+#office .office-world { image-rendering: pixelated; image-rendering: crisp-edges; }
+#office .office-over { cursor: grab; }
+.office-hud {
+  position: absolute; left: 12px; right: 12px; top: 10px; display: flex; align-items: center; gap: 12px; pointer-events: none;
+}
+.office-title, .office-tools {
+  pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 10px;
+  background: rgba(24, 28, 36, .82); border: 1px solid rgba(255, 255, 255, .08); color: #eef0f3;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .35); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-size: 13px;
+}
+.office-title b { font-weight: 650; letter-spacing: .02em; }
+.office-logo {
+  width: 14px; height: 14px; border-radius: 3px; transform: rotate(45deg) scale(.8);
+  background: linear-gradient(135deg, #f2c46b 0 50%, #9fc6ff 50% 100%);
+}
+.office-stats { display: flex; gap: 12px; color: #b9c1cc; font-size: 12px; font-variant-numeric: tabular-nums; }
+.office-stats i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+.office-stats i.w { background: #5fe08f; box-shadow: 0 0 6px #5fe08f; }
+.office-stats i.i { background: #e8e8e8; }
+.office-stats i.s { background: #8d97aa; }
+.office-stats i.g { background: #f0807a; }
+.office-tools { margin-left: auto; padding: 4px; gap: 2px; }
+.office-tools button {
+  min-width: 30px; height: 28px; border: 0; border-radius: 7px; background: none; color: #dfe3e8; font-size: 15px; cursor: pointer;
+}
+.office-tools button:hover, .office-tools button:focus-visible { background: rgba(255, 255, 255, .1); outline: none; }
+.office-hint {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 5px 12px; border-radius: 999px;
+  background: rgba(24, 28, 36, .7); color: #aeb6c2; font-size: 12px; pointer-events: none; white-space: nowrap;
+}
+.office-balloon {
+  position: absolute; left: 0; top: 0; width: min(560px, calc(100vw - 16px)); z-index: 2; color: #1d2230;
+  background: #fbfaf5; border: 2px solid #1d2230; border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+  font-size: 12.5px; cursor: auto;
+}
+.office-balloon[hidden] { display: none; }
+.office-balloon::after {
+  content: ''; position: absolute; left: var(--tail, 50%); bottom: -11px; width: 16px; height: 16px; margin-left: -8px;
+  background: #fbfaf5; border-right: 2px solid #1d2230; border-bottom: 2px solid #1d2230; transform: rotate(45deg) skew(8deg, 8deg);
+}
+.office-balloon.below::after { bottom: auto; top: -11px; transform: rotate(225deg) skew(8deg, 8deg); }
+.ob-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 6px 12px; }
+.ob-name { font-weight: 700; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-status { padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #e7e9ee; color: #4a5260; }
+.ob-status.working { background: #d5f5e1; color: #17703d; }
+.ob-status.asleep { background: #e4e6f2; color: #545c7a; }
+.ob-status.gone { background: #fbe1df; color: #9b2c25; }
+.ob-run { color: #6a7282; font-family: var(--mono); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-close { margin-left: auto; width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; color: #5a6270; cursor: pointer; font-size: 14px; }
+.ob-close:hover { background: #eceef2; color: #1d2230; }
+.ob-tabs { display: flex; gap: 4px; flex-wrap: wrap; padding: 0 12px 6px; }
+.ob-tabs button { border: 1px solid #d5d8de; background: #fff; border-radius: 6px; padding: 2px 8px; font-size: 11.5px; cursor: pointer; color: #3a4150; }
+.ob-tabs button.on { border-color: #1d2230; background: #1d2230; color: #fff; }
+.ob-screen {
+  margin: 0 8px; padding: 8px 10px; height: 260px; overflow: auto; border-radius: 8px; background: #12151c; color: #d7dde6;
+  font: 11.5px/1.35 var(--mono); white-space: pre; user-select: text; cursor: text;
+}
+.ob-form { display: flex; gap: 6px; padding: 8px; }
+.ob-input {
+  flex: 1; min-width: 0; height: 30px; padding: 0 10px; border: 1px solid #cfd3da; border-radius: 7px; background: #fff;
+  color: #1d2230; font: 12.5px var(--mono);
+}
+.ob-input:focus { outline: none; border-color: #2f6fd6; box-shadow: 0 0 0 2px rgba(47, 111, 214, .18); }
+.ob-send, .ob-open { height: 30px; border-radius: 7px; border: 1px solid #1d2230; cursor: pointer; font-size: 12.5px; padding: 0 10px; }
+.ob-send { background: #fff; color: #1d2230; }
+.ob-open { background: #1d2230; color: #fff; font-weight: 600; }
+.ob-open:hover { background: #2c3446; }
+@media (max-width: 700px) {
+  .office-hint { display: none; }
+  .office-stats { display: none; }
+  .ob-screen { height: 180px; font-size: 10.5px; }
+}

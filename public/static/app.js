@@ -195,6 +195,7 @@ function connect() {
       case 'notes': if (window.Notes) window.Notes.fromServer(msg); break;
       case 'usage': if (window.UsagePanel) window.UsagePanel.update(msg); break;
       case 'sys': if (window.UsagePanel) window.UsagePanel.updateSys(msg); break;
+      case 'screen': if (window.Office) window.Office.onScreen(msg); break;
       case 'agentLog': if (window.Reader) window.Reader.onAgentLog(msg); break;
       case 'touched': onTouched(msg); break;
       case 'layouts': state.layouts = Array.isArray(msg.list) ? msg.list : []; renderLayouts(); break;

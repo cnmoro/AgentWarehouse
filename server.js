@@ -512,7 +512,7 @@ function onConnection(ws, session) {
   clients.add(client);
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
-  send(client, { t: 'hello', email: session.email, scrollback: SCROLLBACK, maxTabs: MAX_TABS, features: ['sessions', 'files', 'view', 'vnc', 'vnc-target', 'ssh', 'layouts', 'notes', 'changed-at', 'folders', 'agent-log', 'sysmon', ...(usageOn ? ['usage'] : []), ...(vnc.isUp() ? ['vnc-local'] : []), ...(vstream.info().ok ? ['vnc-fluid:' + vstream.info().codecs.join('+') + (vstream.info().nvenc ? '+gpu' : '')] : [])] });
+  send(client, { t: 'hello', email: session.email, scrollback: SCROLLBACK, maxTabs: MAX_TABS, features: ['sessions', 'files', 'view', 'vnc', 'vnc-target', 'ssh', 'layouts', 'notes', 'changed-at', 'folders', 'agent-log', 'sysmon', 'screen', ...(usageOn ? ['usage'] : []), ...(vnc.isUp() ? ['vnc-local'] : []), ...(vstream.info().ok ? ['vnc-fluid:' + vstream.info().codecs.join('+') + (vstream.info().nvenc ? '+gpu' : '')] : [])] });
   syncClient(client);
   send(client, { t: 'layouts', list: layouts.list() });
   const note = notes.get(client.email);
@@ -623,6 +623,15 @@ function handleMessage(client, raw) {
           Array.isArray(msg.order) ? msg.order.filter((x) => typeof x === 'string') : null);
       }
       break;
+    case 'screen': { // the office view's speech balloon: a terminal's screen as text
+      const tab = typeof msg.id === 'string' ? terminals.get(msg.id) : null;
+      if (tab && tab.alive) {
+        let running = null;
+        try { running = tab.runningCommand(); } catch { /* gone */ }
+        send(client, { t: 'screen', id: tab.id, lines: tab.screenText(Math.min(60, num(msg.rows) || 30)), running });
+      }
+      break;
+    }
     case 'agentLog': {
       // The conversation of the agent running in this terminal, from its own files (the reader's Agent view).
       const conv = tab && tab.alive && tab.pty ? agents.conversation(tab.pty.pid, { before: num(msg.before) || 0, limit: num(msg.limit) || undefined }) : null;

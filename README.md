@@ -338,6 +338,22 @@ home folder (`~/.claude/.credentials.json`, `~/.codex/auth.json`, OpenCode's sig
 `~/.local/share/opencode/opencode.db` or a Go API key in its `auth.json`). Nothing is renewed or written: when a
 sign-in has expired the panel says so, and it comes back the next time that tool runs.
 
+### Office view
+
+**Office**, in the tools at the top of the sidebar, shows the sessions as people in an isometric office drawn in
+pixel art (by the page itself, no image files). Each sidebar folder is a room with its name on a sign, the sessions
+outside folders sit in cubicles on the open floor, and there is a kitchen; rooms grow with the people in them and
+are laid out on their own, so the plan follows the sidebar as sessions and folders change.
+
+- Someone whose terminal is printing types at the keyboard, with code rising from the screen; idle people now and
+  then walk to the water cooler, the printer or the kitchen and back; after 20 quiet minutes they doze off at the
+  desk; an ended session leaves an empty chair. Names float over heads, with a bar for how busy they are.
+- Windows, lights and the wall clocks follow the time of day (◐ switches between the clock, day and night).
+- Drag to look around, wheel or pinch to zoom (+, −, 0 and the arrow keys work too), click a room's sign to go to it.
+- Click someone for a speech balloon with their terminal's screen, kept up to date, and a line to type into it
+  (Enter sends it); the buttons above it switch between the session's terminals. Double-click someone, or **Open
+  session**, to go to their session. Esc closes the balloon, then the office.
+
 ### Reader
 
 The button with the lines, left of the notes button (or **Ctrl+Shift+X**), shows the terminal with the keyboard as
@@ -453,6 +469,7 @@ lib/tls.js           self-signed certificate for HTTPS=1
 lib/layouts.js       saved layouts of panes (DATA_DIR/layouts.json)
 lib/notes.js         the Notes pad's text, one per login (DATA_DIR/notes.json)
 lib/usage.js         plan usage of Claude Code, Codex and OpenCode, polled and pushed to the pages
+public/static/office.js  the office view (isometric pixel-art sessions)
 lib/sysmon.js        CPU, memory, disks, network, GPU and busiest processes of the machine, sampled for the pages
 lib/agents.js        the conversation of the agent running in a terminal, from the agent's own files
 lib/atomic.js        data files replaced so a power cut leaves the old or the new one
