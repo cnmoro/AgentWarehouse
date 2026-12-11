@@ -184,8 +184,12 @@ function connect() {
         if (window.Notes) window.Notes.setServer(Array.isArray(msg.features) && msg.features.includes('notes'));
         if (window.UsagePanel) window.UsagePanel.setAvailable(Array.isArray(msg.features) && msg.features.includes('usage'), Array.isArray(msg.features) && msg.features.includes('sysmon'));
         if (window.Reader) window.Reader.setAgentLog(Array.isArray(msg.features) && msg.features.includes('agent-log'));
+        // Older servers keep no separators or colours: their buttons stay hidden.
+        $('#add-sep').hidden = !state.features.includes('separators');
+        $('#select-btn').hidden = !state.features.includes('colors');
+        if (!state.features.includes('colors')) endSelect();
         break;
-      case 'list': onList(msg.tabs, msg.groups, msg.folders); break;
+      case 'list': onList(msg.tabs, msg.groups, msg.folders, msg.separators, msg.layout); break;
       case 'snap': onSnapshot(msg); break;
       case 'out': onOutput(msg.id, msg.d); break;
       case 'size': onSize(msg); break;
@@ -1089,13 +1093,16 @@ function activate(id) {
   if (mobile.matches) setSidebar(false);
 }
 
-function onList(tabs, groups, folders) {
+function onList(tabs, groups, folders, separators, layout) {
   const oldSession = sessionOf(state.active);
   const oldSessionIndex = sessions().findIndex((g) => g.id === oldSession);
   const oldTabIndex = tabsOf(oldSession).findIndex((t) => t.id === state.active);
   state.tabs = tabs;
   state.groups = Array.isArray(groups) ? groups : null;
   state.folders = Array.isArray(folders) && state.groups ? folders : null;
+  state.seps = Array.isArray(separators) && state.groups ? separators : [];
+  state.layout = Array.isArray(layout) && state.groups ? layout : null;
+  pruneSelection();
   const ids = new Set(tabs.map((t) => t.id));
   // What is being renamed was closed elsewhere: drop the input.
   if (state.renaming && !ids.has(state.renaming) && !sessions().some((g) => g.id === state.renaming)
@@ -1660,7 +1667,15 @@ const membersOf = (fid) => sessions().filter((g) => folderOf(g) === fid);
 function sidebarEntries(list) {
   const out = [];
   const byFolder = new Map();
-  for (const g of list) {
+  // Separators stand where they were put, in the arranged order only.
+  let items = list;
+  if (arrangedView() && state.seps && state.seps.length) {
+    const pos = new Map(fullOrder().map((id, i) => [id, i]));
+    items = [...list, ...state.seps.map((x) => ({ ...x, sep: true }))]
+      .sort((a, b) => (pos.has(a.id) ? pos.get(a.id) : 1e9) - (pos.has(b.id) ? pos.get(b.id) : 1e9));
+  }
+  for (const g of items) {
+    if (g.sep) { out.push({ sep: g }); continue; }
     const fid = folderOf(g);
     if (!fid) { out.push({ g, name: g.name }); continue; }
     if (!byFolder.has(fid)) {
@@ -1684,6 +1699,7 @@ function addFolderHead(f, members, open, current, hadFolder) {
   li.draggable = true;
   li.setAttribute('role', 'treeitem');
   li.setAttribute('aria-expanded', String(open));
+  markRow(li, 'f:' + f.id, f.color);
   const ids = new Set(members.map((g) => g.id));
   if (!open && ids.has(current)) li.classList.add('has-active');
   if (!open && members.some((g) => tabsOf(g.id).some((t) => state.activity.has(t.id)))) li.classList.add('activity');
@@ -1711,7 +1727,7 @@ function addFolderHead(f, members, open, current, hadFolder) {
     actionButton('⇱', 'Ungroup: the sessions stay, the folder goes (Delete)', `Ungroup ${f.name}`, () => ungroupFolder(f.id)),
   );
   li.append(chev, icon, name, dot, count, actions);
-  li.onclick = () => setFolderOpen(f.id, !open);
+  li.onclick = (e) => { if (!selectClick(e, li)) setFolderOpen(f.id, !open); };
   name.ondblclick = (e) => { e.stopPropagation(); renameFolder(f.id); };
   addDrag(li);
   tabsEl.appendChild(li);
@@ -1732,6 +1748,182 @@ function ungroupFolder(fid) {
   renderTabs();
 }
 
+const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+// ---- separators: lines that only divide the sidebar, kept by the server in the order of the sessions, so they
+// show (and can be dragged) in the arranged order. Added after the session on screen (after its folder, if in one).
+const colorsOn = () => !!(state.features && state.features.includes('colors')) && hasSessions();
+function arrangedView() {
+  return sortMode === 'natural' || (sortMode.startsWith('recent') && !knowsChanges());
+}
+// Sessions and separators in the arranged order.
+function fullOrder() {
+  const ids = sessions().map((g) => g.id);
+  if (!state.layout) return ids;
+  const known = new Set([...ids, ...(state.seps || []).map((x) => x.id)]);
+  const out = state.layout.filter((id) => known.has(id));
+  const have = new Set(out);
+  for (const id of known) if (!have.has(id)) out.push(id);
+  return out;
+}
+
+function addSep(x) {
+  const li = document.createElement('li');
+  li.className = 'sep-row';
+  li.dataset.sep = x.id;
+  li.draggable = true;
+  li.setAttribute('role', 'separator');
+  li.title = 'Separator: drag to move it, Ctrl+click to select it for a colour';
+  markRow(li, 's:' + x.id, x.color);
+  const line = document.createElement('span');
+  line.className = 'sep-line';
+  const actions = document.createElement('span');
+  actions.className = 'actions';
+  actions.append(actionButton('✕', 'Remove the separator', 'Remove the separator', () => removeSep(x.id), 'close'));
+  li.append(line, actions);
+  li.onclick = (e) => { selectClick(e, li); };
+  addDrag(li);
+  tabsEl.appendChild(li);
+}
+
+function addSeparator() {
+  if (!state.layout) return;
+  const order = fullOrder();
+  const cur = sessions().find((g) => g.id === sessionOf(state.active));
+  let at = order.length;
+  if (cur && !hiddenIds.has(cur.id)) {
+    const fid = folderOf(cur);
+    const ids = fid ? membersOf(fid).map((g) => g.id) : [cur.id];
+    at = Math.max(...ids.map((id) => order.indexOf(id))) + 1;
+  }
+  const id = newId();
+  order.splice(at, 0, id);
+  state.seps = [...state.seps, { id, color: null }];
+  state.layout = order;
+  send({ t: 'addSeparator', id, order });
+  if (!arrangedView()) toast('The separator shows when the list is in the arranged order (the sort button next to Find).');
+  renderTabs();
+}
+
+function removeSep(id) {
+  state.seps = state.seps.filter((x) => x.id !== id);
+  if (state.layout) state.layout = state.layout.filter((x) => x !== id);
+  picked.delete('s:' + id);
+  send({ t: 'removeSeparator', id });
+  renderTabs();
+}
+
+// ---- colours: select sessions, folders and separators (Ctrl/⌘+click, Shift+click for a run of rows, or the Colour
+// button, where a tap selects), then pick a background in the palette. A session in a folder takes the folder's
+// colour unless it has its own; rows of one colour next to each other make one block. Kept by the server.
+const PALETTE = [['red', 'Red'], ['orange', 'Orange'], ['yellow', 'Yellow'], ['green', 'Green'], ['teal', 'Teal'],
+  ['blue', 'Blue'], ['purple', 'Purple'], ['pink', 'Pink'], ['gray', 'Grey']];
+const picked = new Set(); // 'g:<session>', 'f:<folder>', 's:<separator>'
+let colorPick = false;
+let selAnchor = null;
+
+function markRow(li, key, color) {
+  li.dataset.key = key;
+  if (color) { li.classList.add('tint', `tint-${color}`); li.dataset.tint = color; }
+  if (picked.has(key)) li.classList.add('picked');
+}
+
+// Rows of the same colour, one under the other, join into a block.
+function joinTints() {
+  const rows = [...tabsEl.children];
+  for (let i = 1; i < rows.length; i++) {
+    const c = rows[i].dataset.tint;
+    if (c && c === rows[i - 1].dataset.tint) {
+      rows[i - 1].classList.add('tint-open-bottom');
+      rows[i].classList.add('tint-open-top');
+    }
+  }
+}
+
+// A click on a row while selecting (or with Ctrl, ⌘ or Shift) selects instead: true when it did.
+function selectClick(e, li) {
+  const key = li.dataset.key;
+  if (!colorsOn() || !key) return false;
+  if (e.shiftKey && selAnchor) {
+    const rows = [...tabsEl.querySelectorAll('[data-key]')].map((x) => x.dataset.key);
+    const a = rows.indexOf(selAnchor), b = rows.indexOf(key);
+    if (a >= 0 && b >= 0) for (let i = Math.min(a, b); i <= Math.max(a, b); i++) picked.add(rows[i]);
+    else picked.add(key);
+  } else if (colorPick || e.ctrlKey || e.metaKey) {
+    if (picked.has(key)) picked.delete(key); else picked.add(key);
+    selAnchor = key;
+  } else {
+    if (picked.size) clearSelection();
+    return !!li.dataset.sep;
+  }
+  showSelection();
+  return true;
+}
+
+function showSelection() {
+  for (const li of tabsEl.querySelectorAll('[data-key]')) li.classList.toggle('picked', picked.has(li.dataset.key));
+  const bar = $('#select-bar');
+  bar.hidden = !(colorPick || picked.size);
+  const n = picked.size;
+  $('#select-count').textContent = n ? `${n} selected` : 'Tap sessions, folders or separators';
+  const btn = $('#select-btn');
+  btn.setAttribute('aria-pressed', String(colorPick));
+  btn.classList.toggle('on', colorPick);
+  $('#sidebar').classList.toggle('selecting', colorPick);
+}
+
+function clearSelection() {
+  picked.clear();
+  selAnchor = null;
+  showSelection();
+}
+
+function endSelect() {
+  colorPick = false;
+  clearSelection();
+}
+
+// What was selected and is gone (closed, ungrouped, removed) leaves the selection.
+function pruneSelection() {
+  if (!picked.size) return;
+  const live = new Set([...sessions().map((g) => 'g:' + g.id), ...(state.folders || []).map((f) => 'f:' + f.id),
+    ...(state.seps || []).map((x) => 's:' + x.id)]);
+  for (const k of [...picked]) if (!live.has(k)) picked.delete(k);
+  if (selAnchor && !live.has(selAnchor)) selAnchor = null;
+  showSelection();
+}
+
+function applyColor(color) {
+  const ids = [], folders = [];
+  for (const k of picked) (k[0] === 'f' ? folders : ids).push(k.slice(2));
+  if (!ids.length && !folders.length) { toast('Select sessions, folders or separators first.'); return; }
+  for (const g of state.groups) if (ids.includes(g.id)) g.color = color;
+  for (const x of state.seps) if (ids.includes(x.id)) x.color = color;
+  for (const f of state.folders || []) if (folders.includes(f.id)) f.color = color;
+  send({ t: 'setColor', ids, folders, color });
+  renderTabs();
+}
+
+for (const [c, label] of [...PALETTE, [null, 'No colour']]) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = c ? `swatch tint-${c}` : 'swatch swatch-none';
+  b.title = label;
+  b.setAttribute('aria-label', label);
+  b.onclick = () => applyColor(c);
+  $('#palette').appendChild(b);
+}
+$('#add-sep').onclick = addSeparator;
+$('#select-btn').onclick = () => {
+  if (colorPick) { endSelect(); return; }
+  colorPick = true;
+  showSelection();
+};
+$('#select-done').onclick = endSelect;
+$('#sidebar').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && (colorPick || picked.size) && e.target.tagName !== 'INPUT') endSelect();
+});
+
 function renderSidebar() {
   const hadFocus = tabsEl.contains(document.activeElement) ? document.activeElement.closest('.tab')?.dataset.id : null;
   const hadFolder = tabsEl.contains(document.activeElement) ? document.activeElement.closest('.folder')?.dataset.folder : null;
@@ -1751,6 +1943,7 @@ function renderSidebar() {
     if (active) li.classList.add('active');
     if (members.some((t) => state.activity.has(t.id))) li.classList.add('activity');
     if (members.length && members.every((t) => !t.alive)) li.classList.add('dead');
+    markRow(li, 'g:' + g.id, g.color || (folderOf(g) && !hidden ? folderById(folderOf(g)).color : null));
 
     const dot = document.createElement('span');
     dot.className = 'dot';
@@ -1782,7 +1975,7 @@ function renderSidebar() {
         () => closeSession(g.id), 'close'),
     );
     li.append(actions);
-    li.onclick = () => activateSession(g.id);
+    li.onclick = (e) => { if (!selectClick(e, li)) activateSession(g.id); };
     name.ondblclick = (e) => { e.stopPropagation(); renameSession(g.id); };
     if (!hidden) addDrag(li);
     tabsEl.appendChild(li);
@@ -1803,6 +1996,7 @@ function renderSidebar() {
     return;
   }
   for (const e of sidebarEntries(all.filter((g) => !hiddenIds.has(g.id)))) {
+    if (e.sep) { addSep(e.sep); continue; }
     if (!e.folder) { addItem(e.g, false); continue; }
     const open = folderOpen(e.folder.id);
     addFolderHead(e.folder, e.members, open, current, hadFolder);
@@ -1824,6 +2018,7 @@ function renderSidebar() {
     tabsEl.appendChild(head);
     if (open) hid.forEach((g) => addItem(g, true));
   }
+  joinTints();
   tabsEl.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest' });
 }
 
@@ -2077,6 +2272,7 @@ function renameTab(id) {
 
 let dragId = null;     // a session being dragged
 let dragFolder = null; // or a folder (it moves with its sessions)
+let dragSep = false;   // dragId is a separator
 function clearDropMarks(root) {
   root.querySelectorAll('.drop-before, .drop-after, .drop-into').forEach((x) => x.classList.remove('drop-before', 'drop-after', 'drop-into'));
 }
@@ -2087,12 +2283,14 @@ function dropPosition(el, e, horizontal) {
 // Where a drop on a sidebar row lands: 'before', 'after', 'into' (the middle of a session makes a folder of the two,
 // a folder takes the session in), or null. Only 'into' while the list is sorted.
 function dropZone(li, e) {
-  const target = li.dataset.folder ? { folder: li.dataset.folder } : { id: li.dataset.id };
+  const target = li.dataset.folder ? { folder: li.dataset.folder } : { id: li.dataset.sep || li.dataset.id, sep: !!li.dataset.sep };
   if (dragId && dragId === target.id) return null;
+  // A separator stays out of folders: next to a folder's row, not among its sessions.
+  if (dragSep && !target.sep && target.id && folderOf(sessions().find((g) => g.id === target.id))) return null;
   if (dragFolder && (dragFolder === target.folder || (target.id && folderOf(sessions().find((g) => g.id === target.id)) === dragFolder))) return null;
   const r = li.getBoundingClientRect();
   const y = (e.clientY - r.top) / r.height;
-  const canInto = foldersOn() && dragId && !(target.folder && folderOf(sessions().find((g) => g.id === dragId)) === target.folder);
+  const canInto = foldersOn() && dragId && !dragSep && !target.sep && !(target.folder && folderOf(sessions().find((g) => g.id === dragId)) === target.folder);
   if (canInto && (target.folder ? y >= 0.3 : y > 0.25 && y < 0.75)) return 'into';
   if (sortMode !== 'natural') return null;
   return y < 0.5 ? 'before' : 'after';
@@ -2107,6 +2305,7 @@ function arrange(order, moves, newFolder) {
     return;
   }
   state.groups.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  if (state.layout) state.layout = order;
   if (newFolder) state.folders.push(newFolder);
   // The moves all go to one folder (or out of folders): one message, order included, so the server changes both
   // at once and the list never shows the one without the other.
@@ -2127,7 +2326,8 @@ function arrange(order, moves, newFolder) {
 
 // Drop the dragged session or folder on a row (`li`) at `zone`, or at the end of the list (li null).
 function sidebarDrop(li, zone) {
-  const order = sessions().map((g) => g.id);
+  const order = fullOrder(); // sessions and separators
+
   const moving = dragFolder ? membersOf(dragFolder).map((g) => g.id) : [dragId];
   const rest = order.filter((id) => !moving.includes(id));
   const put = (i) => { rest.splice(i, 0, ...moving); return rest; };
@@ -2135,7 +2335,7 @@ function sidebarDrop(li, zone) {
   const firstOf = (fid) => Math.min(...membersOf(fid).filter((g) => !moving.includes(g.id)).map((g) => rest.indexOf(g.id)));
   if (!li) { arrange(put(rest.length), dragFolder ? [] : [[dragId, null]]); return; }
   const tf = li.dataset.folder || null;           // dropped on a folder row
-  const tg = tf ? null : sessions().find((g) => g.id === li.dataset.id);
+  const tg = tf ? null : li.dataset.sep ? { id: li.dataset.sep } : sessions().find((g) => g.id === li.dataset.id);
   const tgFolder = tg ? folderOf(tg) : null;      // the folder of the session dropped on
   if (dragFolder) {
     // A folder moves as a block, next to the row's top-level entry (a folder of its own when dropped on a member).
@@ -2147,7 +2347,7 @@ function sidebarDrop(li, zone) {
   if (zone === 'into' && tf) { arrange(put(lastOf(tf) + 1), [[dragId, tf]]); setFolderOpen(tf, true); return; }
   if (zone === 'into' && tgFolder) { arrange(put(rest.indexOf(tg.id) + 1), [[dragId, tgFolder]]); return; }
   if (zone === 'into') {
-    const f = { id: [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join(''), name: 'New folder' };
+    const f = { id: newId(), name: 'New folder' };
     arrange(put(rest.indexOf(tg.id) + 1), [[tg.id, f.id], [dragId, f.id]], f);
     setFolderOpen(f.id, true);
     renameFolder(f.id); // name it right away
@@ -2170,6 +2370,12 @@ function addDrag(li) {
       e.dataTransfer.setData('text/plain', li.dataset.folder);
       return;
     }
+    if (li.dataset.sep) {
+      dragId = li.dataset.sep;
+      dragSep = true;
+      e.dataTransfer.setData('text/plain', li.dataset.sep);
+      return;
+    }
     dragId = li.dataset.id;
     e.dataTransfer.setData('text/plain', li.dataset.id);
     // A session can be dropped on the screen: its tab in use goes there.
@@ -2180,6 +2386,7 @@ function addDrag(li) {
   li.addEventListener('dragend', () => {
     dragId = null;
     dragFolder = null;
+    dragSep = false;
     li.classList.remove('dragging');
     clearDropMarks(tabsEl);
   });

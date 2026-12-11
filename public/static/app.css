@@ -180,6 +180,43 @@ body.resizing #main { pointer-events: none; }
 .folder.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
 .tab.drop-into, .folder.drop-into { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--accent); }
 
+/* Separators: a line across the list that only divides it; drag to move, ✕ on hover removes it. */
+.sep-row { position: relative; display: flex; align-items: center; height: 17px; padding: 0 8px; border-radius: 6px; cursor: grab; border: 1px solid transparent; }
+.sep-line { flex: 1; height: 2px; border-radius: 1px; background: var(--line); }
+.sep-row:hover .sep-line { background: var(--muted); }
+.sep-row.tint .sep-line { background: var(--tint); }
+.sep-row .actions { display: none; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: var(--panel); padding-left: 4px; }
+.sep-row:hover .actions { display: flex; }
+.sep-row .actions button { border: 0; background: transparent; color: var(--muted); width: 20px; height: 15px; border-radius: 4px; padding: 0; font-size: 11px; line-height: 1; }
+.sep-row .actions button:hover { background: var(--line); color: var(--err); }
+.sep-row.dragging { opacity: .4; }
+.sep-row.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.sep-row.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+
+/* Colours: a background from the palette for sessions, folders and separators; rows of one colour one under the
+   other join into a block. */
+.tint-red { --tint: #e5534b; } .tint-orange { --tint: #e0823d; } .tint-yellow { --tint: #d4b13f; }
+.tint-green { --tint: #4fae6a; } .tint-teal { --tint: #3fb1a8; } .tint-blue { --tint: #4c8fe0; }
+.tint-purple { --tint: #9a6ee0; } .tint-pink { --tint: #d9649f; } .tint-gray { --tint: #8b95a3; }
+.tab.tint, .folder.tint { background: color-mix(in srgb, var(--tint) 22%, transparent); }
+.tab.tint:hover, .folder.tint:hover { background: color-mix(in srgb, var(--tint) 30%, transparent); }
+.tab.tint.active { background: color-mix(in srgb, var(--tint) 36%, transparent); border-color: color-mix(in srgb, var(--tint) 55%, transparent); }
+.sep-row.tint { background: color-mix(in srgb, var(--tint) 22%, transparent); }
+.tint .actions { background: color-mix(in srgb, var(--tint) 26%, var(--panel)); box-shadow: -12px 0 10px -2px color-mix(in srgb, var(--tint) 26%, var(--panel)); }
+.folder.tint .folder-icon { color: var(--tint); opacity: 1; }
+.tint-open-bottom { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.tint-open-top { border-top-left-radius: 0; border-top-right-radius: 0; margin-top: 0; }
+/* Selected to be coloured. */
+.tab.picked, .folder.picked, .sep-row.picked { outline: 2px solid var(--accent); outline-offset: -2px; }
+#sidebar.selecting .tab, #sidebar.selecting .folder, #sidebar.selecting .sep-row { cursor: copy; }
+.head-tool.on { color: var(--accent); border-color: var(--accent); }
+.select-bar { padding: 8px 12px 10px; border-top: 1px solid var(--line); background: var(--panel); display: grid; gap: 8px; }
+.select-info { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
+.palette { display: flex; flex-wrap: wrap; gap: 6px; }
+.swatch { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); padding: 0; background: var(--tint); cursor: pointer; }
+.swatch:hover, .swatch:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+.swatch-none { background: linear-gradient(135deg, transparent 45%, var(--err) 45% 55%, transparent 55%), var(--panel-2); }
+
 .sidebar-foot {
   display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line);
   font-size: 12px; color: var(--muted);

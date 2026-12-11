@@ -476,7 +476,7 @@ function detach(client, id) {
 }
 
 function syncClient(client) {
-  send(client, { t: 'list', tabs: terminals.list(), groups: terminals.listGroups(), folders: terminals.listFolders() });
+  send(client, { t: 'list', tabs: terminals.list(), groups: terminals.listGroups(), folders: terminals.listFolders(), separators: terminals.listSeparators(), layout: terminals.layout() });
   for (const [id, handle] of client.subs) {
     if (!terminals.get(id)) {
       handle.close();
@@ -512,7 +512,7 @@ function onConnection(ws, session) {
   clients.add(client);
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
-  send(client, { t: 'hello', email: session.email, scrollback: SCROLLBACK, maxTabs: MAX_TABS, features: ['sessions', 'files', 'view', 'vnc', 'vnc-target', 'ssh', 'layouts', 'notes', 'changed-at', 'folders', 'agent-log', 'sysmon', ...(usageOn ? ['usage'] : []), ...(vnc.isUp() ? ['vnc-local'] : []), ...(vstream.info().ok ? ['vnc-fluid:' + vstream.info().codecs.join('+') + (vstream.info().nvenc ? '+gpu' : '')] : [])] });
+  send(client, { t: 'hello', email: session.email, scrollback: SCROLLBACK, maxTabs: MAX_TABS, features: ['sessions', 'files', 'view', 'vnc', 'vnc-target', 'ssh', 'layouts', 'notes', 'changed-at', 'folders', 'separators', 'colors', 'agent-log', 'sysmon', ...(usageOn ? ['usage'] : []), ...(vnc.isUp() ? ['vnc-local'] : []), ...(vstream.info().ok ? ['vnc-fluid:' + vstream.info().codecs.join('+') + (vstream.info().nvenc ? '+gpu' : '')] : [])] });
   syncClient(client);
   send(client, { t: 'layouts', list: layouts.list() });
   const note = notes.get(client.email);
@@ -631,6 +631,17 @@ function handleMessage(client, raw) {
     }
     case 'renameFolder':
       if (typeof msg.id === 'string' && str(msg.name)) terminals.renameFolder(msg.id, msg.name);
+      break;
+    case 'addSeparator':
+      terminals.addSeparator(msg.id, Array.isArray(msg.order) ? msg.order.filter((x) => typeof x === 'string') : null);
+      break;
+    case 'removeSeparator':
+      if (typeof msg.id === 'string') terminals.removeSeparator(msg.id);
+      break;
+    case 'setColor':
+      if (Array.isArray(msg.ids) || Array.isArray(msg.folders)) {
+        terminals.setColor((msg.ids || []).filter((x) => typeof x === 'string'), (msg.folders || []).filter((x) => typeof x === 'string'), msg.color);
+      }
       break;
     case 'reorderGroups':
       if (Array.isArray(msg.ids)) terminals.reorderGroups(msg.ids.filter((x) => typeof x === 'string'));
