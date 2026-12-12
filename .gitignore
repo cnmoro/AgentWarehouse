@@ -5,3 +5,5 @@ data/
 data-*/
 deploy/sandbox/resolv.conf
 .venv-stt/
+__pycache__/
+.pytest_cache/

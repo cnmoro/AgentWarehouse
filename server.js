@@ -1,5 +1,6 @@
 'use strict';
 const fs = require('fs');
+const zlib = require('zlib');
 const http = require('http');
 const https = require('https');
 const net = require('net');
@@ -19,8 +20,9 @@ const tls = require('./lib/tls');
 const { Layouts } = require('./lib/layouts');
 const { Notes } = require('./lib/notes');
 const { Usage } = require('./lib/usage');
-const { SysMon } = require('./lib/sysmon');
+const { SysMon, slim: slimSys } = require('./lib/sysmon');
 const agents = require('./lib/agents');
+const { Teams } = require('./lib/teams');
 
 // Configuration errors exit with 78 (EX_CONFIG); the systemd unit does not
 // restart on that code, since retrying cannot help.
@@ -109,6 +111,25 @@ const sessions = new SessionStore({
 });
 const limiter = new LoginLimiter();
 const terminals = new TerminalManager();
+
+// Teams: rooms where the agents in the sessions talk to each other and to you (TEAMS=0 turns it off). The agents' tools
+// reach it on http://127.0.0.1:TEAMS_PORT (default PORT + 1000); every shell gets AT_URL and AT_HOME pointing there.
+let teams = null;
+if (process.env.TEAMS !== '0') {
+  const tp = Number(process.env.TEAMS_PORT || PORT + 1000);
+  if (!(tp > 0 && tp < 65536 && Number.isInteger(tp))) {
+    console.error(`TEAMS_PORT must be a port number, got "${process.env.TEAMS_PORT}".`);
+    process.exit(EX_CONFIG);
+  }
+  try {
+    teams = new Teams({ dataDir: DATA_DIR, terminals, localPort: tp });
+    process.env.AT_URL = teams.url;
+    process.env.AT_HOME = teams.home;
+  } catch (err) {
+    console.error('Teams is off: it could not start:', err.message);
+    teams = null;
+  }
+}
 
 // ---------------------------------------------------------------- helpers
 
@@ -210,9 +231,34 @@ const vendor = {
   'marked.js': 'marked/lib/marked.umd.js',
   'purify.js': 'dompurify/dist/purify.min.js',
 };
+// Scripts and styles go compressed (about a quarter of the bytes: 1.5 MB becomes 0.4 MB) and are revalidated rather
+// than downloaded again on every load: the browser keeps them and asks whether they changed (304 when not). Each file
+// is compressed once per version (its size and time), in memory.
+const packed = new Map();
+function sendText(req, res, file, next) {
+  let st;
+  try { st = fs.statSync(file); } catch { return next ? next() : res.sendStatus(404); }
+  if (!st.isFile()) return next ? next() : res.sendStatus(404);
+  const tag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('ETag', tag);
+  res.setHeader('Vary', 'Accept-Encoding');
+  res.type(path.extname(file));
+  if (req.headers['if-none-match'] === tag) return res.status(304).end();
+  const gzip = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
+  if (!gzip) return res.sendFile(file, { cacheControl: false, etag: false, lastModified: false });
+  let entry = packed.get(file);
+  if (!entry || entry.tag !== tag) {
+    entry = { tag, body: zlib.gzipSync(fs.readFileSync(file), { level: 9 }) };
+    packed.set(file, entry);
+  }
+  res.setHeader('Content-Encoding', 'gzip');
+  res.setHeader('Content-Length', entry.body.length);
+  res.end(req.method === 'HEAD' ? undefined : entry.body);
+}
 app.get('/vendor/:file', (req, res) => {
   if (!Object.hasOwn(vendor, req.params.file)) return res.sendStatus(404);
-  res.sendFile(path.join(nm, vendor[req.params.file]));
+  sendText(req, res, path.join(nm, vendor[req.params.file]));
 });
 // highlight.js for the Files panel's git diff. Its core is a CommonJS file: served as an ES module so the page can import it;
 // the language files are ES modules already. Only names from the language folder are served.
@@ -228,6 +274,11 @@ app.get('/vendor/hljs/languages/:name.js', (req, res) => {
   if (!/^[a-z0-9-]{1,30}$/.test(req.params.name)) return res.sendStatus(404);
   res.setHeader('Cache-Control', 'public, max-age=3600');
   res.sendFile(path.join(nm, 'highlight.js/es/languages', `${req.params.name}.js`), { dotfiles: 'deny' }, (err) => { if (err && !res.headersSent) res.sendStatus(404); });
+});
+app.get(/^\/static\/[\w./-]+\.(js|css)$/, (req, res, next) => {
+  const file = path.join(pub, req.path);
+  if (!file.startsWith(path.join(pub, 'static') + path.sep) || file.includes('..')) return next();
+  sendText(req, res, file, next);
 });
 app.use('/static', express.static(path.join(pub, 'static'), { index: false }));
 // noVNC, the browser VNC client (ES modules: its core/ and vendor/ folders).
@@ -290,6 +341,20 @@ app.get('/', (req, res) => {
 app.use('/api/files', files.router({ sessionFrom, sameOrigin, dataDir: DATA_DIR, terminals }));
 app.use('/api/ssh', ssh.router({ sessionFrom, sameOrigin, dataDir: DATA_DIR, terminals }));
 app.use('/api/stt', stt.router({ sessionFrom, sameOrigin }));
+if (teams) {
+  // The page signs in as the human user (the login cookie); a Bearer token works here too.
+  app.use('/teams/api', teams.router((req, res) => {
+    const session = sessionFrom(req);
+    if (session) {
+      if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) { res.status(403).json({ error: 'Bad origin' }); return null; }
+      return { who: teams.store.human(), admin: true, user: session.email };
+    }
+    const a = teams.bearer(req);
+    if (a) return a;
+    res.status(401).json({ error: a === false ? 'invalid token' : 'Signed out. Reload the page.' });
+    return null;
+  }));
+}
 
 app.use((req, res) => res.sendStatus(404));
 
@@ -321,10 +386,27 @@ const layouts = new Layouts(DATA_DIR);
 const sendLayouts = () => { for (const c of clients) send(c, { t: 'layouts', list: layouts.list() }); };
 const notes = new Notes(DATA_DIR);
 // Plan usage of Claude Code, Codex and OpenCode on this machine, polled while a page is connected.
-const usage = new Usage((data) => { for (const c of clients) send(c, { t: 'usage', ...data }); });
+const usage = new Usage((data) => { const text = JSON.stringify({ t: 'usage', ...data }); for (const c of clients) send(c, text); });
 const usageOn = usage.available();
 // CPU, memory, disks, network, GPU and busiest processes of this machine, sampled while a page is connected.
-const sysmon = new SysMon((data) => { for (const c of clients) send(c, { t: 'sys', ...data }); });
+// Each page says what it shows of it ('sysWant'): 'full' (the machine panel open), 'slim' (its pill, or folded),
+// 'none' (in the background). Pages that never say get everything, as before.
+const sysmon = new SysMon((data, small) => {
+  let full = null, part = null;
+  for (const c of clients) {
+    if (c.sysWant === 'none') continue;
+    if (c.sysWant === 'slim') send(c, part || (part = JSON.stringify({ t: 'sys', ...small })));
+    else send(c, full || (full = JSON.stringify({ t: 'sys', ...data })));
+  }
+});
+function sysRate() {
+  let want = false;
+  for (const c of clients) {
+    if (c.sysWant === 'full' || c.sysWant === undefined) { want = true; break; }
+    if (c.sysWant === 'slim') want = 'slim';
+  }
+  sysmon.watch(want);
+}
 
 // The desktop: noVNC's WebSocket, relayed to the VNC server (lib/vnc.js).
 const vncWss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 * 1024 });
@@ -404,7 +486,7 @@ function send(client, msg) {
     ws.terminate();
     return;
   }
-  ws.send(JSON.stringify(msg));
+  ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)); // a broadcast passes the text, serialized once
 }
 
 // Output is buffered per tab and sent once per event-loop turn: a pty hands
@@ -487,6 +569,19 @@ function syncClient(client) {
 }
 
 terminals.on('changed', () => { for (const c of clients) syncClient(c); });
+// What the page shows of Teams while it is closed (mentions of you, requests waiting, who is on the team): sent once
+// things settle, not on every message.
+if (teams) {
+  let teamsTimer = null;
+  teams.listeners.add((kind) => {
+    if (kind === 'task' || teamsTimer) return;
+    teamsTimer = setTimeout(() => {
+      teamsTimer = null;
+      const sum = teams.summary();
+      for (const c of clients) send(c, { t: 'teams', ...sum });
+    }, 500);
+  });
+}
 // Output in a tab a page is not attached to: once it has had a moment to settle, the page gets the fingerprint of its
 // screen and compares it with what it last showed (the yellow dot), without loading the tab. A screen that now reads
 // differently also moves the tab's changedAt (and activeSince when it starts a burst), which every page hears about
@@ -512,8 +607,9 @@ function onConnection(ws, session) {
   clients.add(client);
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
-  send(client, { t: 'hello', email: session.email, scrollback: SCROLLBACK, maxTabs: MAX_TABS, features: ['sessions', 'files', 'view', 'vnc', 'vnc-target', 'ssh', 'layouts', 'notes', 'changed-at', 'folders', 'separators', 'colors', 'agent-log', 'sysmon', ...(usageOn ? ['usage'] : []), ...(vnc.isUp() ? ['vnc-local'] : []), ...(vstream.info().ok ? ['vnc-fluid:' + vstream.info().codecs.join('+') + (vstream.info().nvenc ? '+gpu' : '')] : [])] });
+  send(client, { t: 'hello', email: session.email, scrollback: SCROLLBACK, maxTabs: MAX_TABS, features: ['sessions', 'files', 'view', 'vnc', 'vnc-target', 'ssh', 'layouts', 'notes', 'changed-at', 'folders', 'separators', 'colors', 'agent-log', 'sysmon', ...(teams ? ['teams'] : []), ...(usageOn ? ['usage'] : []), ...(vnc.isUp() ? ['vnc-local'] : []), ...(vstream.info().ok ? ['vnc-fluid:' + vstream.info().codecs.join('+') + (vstream.info().nvenc ? '+gpu' : '')] : [])] });
   syncClient(client);
+  if (teams) send(client, { t: 'teams', ...teams.summary() });
   send(client, { t: 'layouts', list: layouts.list() });
   const note = notes.get(client.email);
   send(client, { t: 'notes', text: note.text, rev: note.rev });
@@ -522,7 +618,7 @@ function onConnection(ws, session) {
     usage.watch(true);
   }
   if (sysmon.data) send(client, { t: 'sys', ...sysmon.data });
-  sysmon.watch(true);
+  sysRate();
 
   ws.on('message', (raw) => {
     try {
@@ -540,7 +636,8 @@ function onConnection(ws, session) {
     client.subs.clear();
     client.out.clear();
     clients.delete(client);
-    if (!clients.size) { usage.watch(false); sysmon.watch(false); }
+    if (!clients.size) usage.watch(false);
+    sysRate();
   });
 }
 
@@ -572,7 +669,7 @@ function handleMessage(client, raw) {
     case 'peek':
       // Screen fingerprints of tabs the page has not loaded, as its starting point for the yellow dot.
       if (Array.isArray(msg.ids)) {
-        for (const id of msg.ids.slice(0, 100)) {
+        for (const id of msg.ids.slice(0, MAX_TABS)) {
           const t = typeof id === 'string' && terminals.get(id);
           if (t) send(client, { t: 'act', id, h: t.screenHash(), base: true });
         }
@@ -641,6 +738,15 @@ function handleMessage(client, raw) {
     case 'setColor':
       if (Array.isArray(msg.ids) || Array.isArray(msg.folders)) {
         terminals.setColor((msg.ids || []).filter((x) => typeof x === 'string'), (msg.folders || []).filter((x) => typeof x === 'string'), msg.color);
+      }
+      break;
+    case 'sysWant':
+      if (msg.want === 'full' || msg.want === 'slim' || msg.want === 'none') {
+        const was = client.sysWant;
+        client.sysWant = msg.want;
+        // Opening the panel shows the newest sample with its history at once.
+        if (msg.want === 'full' && was !== 'full' && was !== undefined && sysmon.data) send(client, { t: 'sys', ...sysmon.data });
+        sysRate();
       }
       break;
     case 'reorderGroups':
@@ -719,6 +825,7 @@ function onFirstListening() {
   if (started) return;
   started = true;
   terminals.start();
+  if (teams) teams.listenLocal();
   vnc.watch();
   vstream.probe();
 }
@@ -784,6 +891,7 @@ async function shutdown() {
     for (const x of extraServers) x.close();
     for (const c of clients) c.ws.terminate();
     notes.close();
+    if (teams) { if (teams.localServer) teams.localServer.close(); teams.close(); }
     await terminals.shutdown();
   } catch (err) {
     console.error('shutdown error:', err);

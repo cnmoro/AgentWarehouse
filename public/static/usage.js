@@ -130,6 +130,8 @@
     const { sec, inner } = section('machine', s.host || 'Machine', `up ${duration(s.uptime)}${t.cpu ? ` · ${t.cpu}°C` : ''}`);
     body.append(sec);
     if (folded.has('machine')) return;
+    // Only the pill's numbers so far (the server sends the rest as soon as it knows the panel is open).
+    if (!s.hist) { inner.append(text('div', 'usage-note', 'Loading…')); return; }
 
     const cpuRow = meter('CPU', s.cpu, `load ${s.load[0]}`, null, `CPU ${s.cpu}% of ${s.cores} cores · load ${s.load.join(' / ')} (1, 5, 15 min)${t.cpu ? ` · ${t.cpu}°C` : ''}`);
     inner.append(cpuRow);
@@ -246,9 +248,22 @@
     }
   }
 
+  // Tells the server what of the machine this page shows, so it samples no more often than needed: everything when
+  // the panel is open with its machine section, the few numbers of the pill otherwise, nothing in a background tab.
+  let wantSent = null;
+  function sendWant(force) {
+    if (!sysOn || typeof send !== 'function') return;
+    const want = document.hidden ? 'none' : el && !el.hidden && mode === 'open' && !folded.has('machine') ? 'full' : 'slim';
+    if (want === wantSent && !force) return;
+    wantSent = want;
+    send({ t: 'sysWant', want });
+  }
+  document.addEventListener('visibilitychange', () => { sendWant(); if (!document.hidden) render(); });
+
   let lastDraw = 0;
   function render() {
     if (!el || (!data && !sys)) return;
+    sendWant();
     el.classList.toggle('min', mode === 'min');
     const body = el.querySelector('.usage-body');
     body.textContent = '';
@@ -258,6 +273,7 @@
     el.hidden = !sys && !(data && data.providers.length);
     keepOnScreen();
     lastDraw = Date.now();
+    sendWant();
   }
 
   function setMode(m) {
@@ -329,7 +345,7 @@
     mode = saved === 'open' || saved === 'min' ? saved : (window.matchMedia('(max-width: 720px)').matches ? 'min' : 'open');
     window.addEventListener('resize', () => keepOnScreen());
     // The countdowns and "updated" move on between pushes.
-    tick = setInterval(render, 30 * 1000);
+    tick = setInterval(() => { if (!document.hidden) render(); }, 30 * 1000);
   }
 
   window.UsagePanel = {
@@ -341,6 +357,7 @@
       if (!sysOn) sys = null;
       if (!plansOn && !sysOn && el) { el.remove(); el = null; clearInterval(tick); }
       else render();
+      sendWant(true); // a new connection: the server starts from 'full'
     },
     update(msg) {
       data = { at: msg.at, providers: Array.isArray(msg.providers) ? msg.providers : [] };
@@ -348,7 +365,9 @@
       render();
     },
     updateSys(msg) {
-      sys = msg;
+      // A slim sample (no history, disks...) while the panel shows everything: keep the rest from the last full one.
+      sys = msg.slim && sys && !sys.slim ? { ...sys, ...msg } : msg;
+      if (document.hidden) return;
       if (!el) build();
       // Not redrawn while the pointer is on a row, so its tooltip can be read; the next sample catches up.
       if (mode !== 'min' && el.matches(':hover') && Date.now() - (lastDraw || 0) < 10000) return;

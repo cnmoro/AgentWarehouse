@@ -18,7 +18,9 @@ const SNAPSHOT_SLICE = 256 * 1024;
 const FIRST_LINES = 400;
 // Tabs kept loaded (with their renderer) after they leave the screen, most recently shown first. Switching back to one
 // of them costs nothing; the others are freed and load again (a short snapshot) when shown.
-const KEEP_TABS = matchMedia('(max-width: 700px)').matches ? 2 : 6;
+// A loaded background tab keeps receiving all its output: fewer of them on phones and on slow computers.
+const LOW_END = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
+const KEEP_TABS = matchMedia('(max-width: 700px)').matches ? 2 : LOW_END ? 3 : 6;
 
 function storage(key, value) {
   try {
@@ -183,6 +185,7 @@ function connect() {
         // Older servers keep no notes: the pad keeps its text in the browser only.
         if (window.Notes) window.Notes.setServer(Array.isArray(msg.features) && msg.features.includes('notes'));
         if (window.UsagePanel) window.UsagePanel.setAvailable(Array.isArray(msg.features) && msg.features.includes('usage'), Array.isArray(msg.features) && msg.features.includes('sysmon'));
+        if (typeof Teams !== 'undefined') Teams.setAvailable(state.features.includes('teams'));
         if (window.Reader) window.Reader.setAgentLog(Array.isArray(msg.features) && msg.features.includes('agent-log'));
         // Older servers keep no separators or colours: their buttons stay hidden.
         $('#add-sep').hidden = !state.features.includes('separators');
@@ -198,6 +201,7 @@ function connect() {
       case 'error': toast(msg.msg); break;
       case 'notes': if (window.Notes) window.Notes.fromServer(msg); break;
       case 'usage': if (window.UsagePanel) window.UsagePanel.update(msg); break;
+      case 'teams': if (typeof Teams !== 'undefined') Teams.summary(msg); break;
       case 'sys': if (window.UsagePanel) window.UsagePanel.updateSys(msg); break;
       case 'agentLog': if (window.Reader) window.Reader.onAgentLog(msg); break;
       case 'touched': onTouched(msg); break;
@@ -951,7 +955,12 @@ function onSize({ id, cols, rows }) {
 function markActivity(id) {
   if (isShown(id) || state.activity.has(id)) return;
   state.activity.add(id);
-  renderTabs();
+  // Only the dot of that session's row changes: redrawing the whole list for it costs a lot with many sessions.
+  // A session in a closed folder, hidden, or with its tabs in the strip takes the full redraw.
+  const gid = sessionOf(id);
+  const row = gid && gid !== sessionOf(state.active) && tabsEl.querySelector(`.tab[data-id="${CSS.escape(gid)}"]`);
+  if (row && !row.classList.contains('hidden-session') && !state.renaming) row.classList.add('activity');
+  else renderTabs();
 }
 
 // ---- Activity (the yellow dot) means "the text on screen changed since you
@@ -1384,9 +1393,25 @@ function sessions() {
   return hasSessions() ? state.groups : state.tabs.map((t) => ({ id: t.id, name: t.name }));
 }
 
+// The tabs of each session, indexed once per list from the server (the sidebar asks for every session on each redraw).
+let tabsIndex = null, tabsIndexOf = null, tabsIndexMode = null;
 function tabsOf(gid) {
-  return state.tabs.filter((t) => (hasSessions() ? t.group : t.id) === gid);
+  const mode = hasSessions();
+  if (tabsIndexOf !== state.tabs || tabsIndexMode !== mode || tabsIndexLen !== state.tabs.length) {
+    tabsIndex = new Map();
+    for (const t of state.tabs) {
+      const k = mode ? t.group : t.id;
+      let list = tabsIndex.get(k);
+      if (!list) tabsIndex.set(k, (list = []));
+      list.push(t);
+    }
+    tabsIndexOf = state.tabs;
+    tabsIndexMode = mode;
+    tabsIndexLen = state.tabs.length;
+  }
+  return (tabsIndex.get(gid) || []).slice();
 }
+let tabsIndexLen = 0;
 
 function rememberLastTab(id) {
   const gid = sessionOf(id);
@@ -1924,7 +1949,17 @@ $('#sidebar').addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && (colorPick || picked.size) && e.target.tagName !== 'INPUT') endSelect();
 });
 
+// The team button of a session: makes the agent running in it a member of Teams (name, rooms, a prompt telling it).
+let teamsOn = false;
+function teamButton(g) {
+  const b = actionButton('', g.agent ? `Team: @${g.agent} (change rooms, or leave)` : 'Add to the team: give the agent in this session a name and rooms',
+    g.agent ? `Team settings of ${g.name}` : `Add ${g.name} to the team`, () => Teams.joinDialog(g.id), g.agent ? 'team on' : 'team');
+  b.innerHTML = Teams.ICON_TEAM;
+  return b;
+}
+
 function renderSidebar() {
+  teamsOn = typeof Teams !== 'undefined' && Teams.available();
   const hadFocus = tabsEl.contains(document.activeElement) ? document.activeElement.closest('.tab')?.dataset.id : null;
   const hadFolder = tabsEl.contains(document.activeElement) ? document.activeElement.closest('.folder')?.dataset.folder : null;
   const current = sessionOf(state.active);
@@ -1954,6 +1989,15 @@ function renderSidebar() {
     const changed = changedOf(g);
     name.title = `${g.name}${members.length > 1 ? ` · ${members.length} tabs` : ''}${changed ? `\nChanged ${ago(changed)}` : ''}\nDouble-click to rename`;
     li.append(dot, name);
+    // The team agent this session is (Teams): its name, small, after the session's.
+    if (g.agent && teamsOn) {
+      const tag = document.createElement('span');
+      tag.className = 'agent-tag';
+      tag.textContent = `@${g.agent}`;
+      tag.title = `On the team as @${g.agent}. Click to change its rooms`;
+      tag.onclick = (e) => { e.stopPropagation(); Teams.joinDialog(g.id); };
+      li.append(tag);
+    }
     if (members.length > 1) {
       const count = document.createElement('span');
       count.className = 'count';
@@ -1962,19 +2006,28 @@ function renderSidebar() {
       li.append(count);
     }
 
-    const actions = document.createElement('span');
-    actions.className = 'actions';
-    actions.append(
-      eyeButton(g, hidden),
-      actionButton('⏱', 'Full history (Ctrl+Shift+H)', `History of ${g.name}`, () => {
-        if (sessionOf(state.active) !== g.id) activateSession(g.id);
-        histOpen();
-      }),
-      actionButton('✎', 'Rename (F2)', `Rename ${g.name}`, () => renameSession(g.id)),
-      actionButton('✕', hasSessions() ? 'Close session (Delete)' : 'Close terminal (Delete)', `Close ${g.name}`,
-        () => closeSession(g.id), 'close'),
-    );
-    li.append(actions);
+    // The row's buttons are made when the pointer or the keyboard reaches it: with many sessions they would be most
+    // of the list's elements, rebuilt on every redraw.
+    const withTeams = teamsOn;
+    const makeActions = () => {
+      if (li.querySelector('.actions')) return;
+      const actions = document.createElement('span');
+      actions.className = 'actions';
+      actions.append(
+        eyeButton(g, hidden),
+        actionButton('⏱', 'Full history (Ctrl+Shift+H)', `History of ${g.name}`, () => {
+          if (sessionOf(state.active) !== g.id) activateSession(g.id);
+          histOpen();
+        }),
+        actionButton('✎', 'Rename (F2)', `Rename ${g.name}`, () => renameSession(g.id)),
+        actionButton('✕', hasSessions() ? 'Close session (Delete)' : 'Close terminal (Delete)', `Close ${g.name}`,
+          () => closeSession(g.id), 'close'),
+      );
+      if (withTeams) actions.insertBefore(teamButton(g), actions.children[1] || null);
+      li.append(actions);
+    };
+    li.addEventListener('pointerenter', makeActions);
+    li.addEventListener('focusin', makeActions);
     li.onclick = (e) => { if (!selectClick(e, li)) activateSession(g.id); };
     name.ondblclick = (e) => { e.stopPropagation(); renameSession(g.id); };
     if (!hidden) addDrag(li);
@@ -2300,6 +2353,7 @@ function dropZone(li, e) {
 function arrange(order, moves, newFolder) {
   if (!hasSessions()) {
     state.tabs.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    tabsIndexOf = null; // reordered in place: index again
     send({ t: 'reorder', ids: order });
     renderTabs();
     return;
@@ -2503,8 +2557,11 @@ function replaceNode(old, next) {
   else if (p.a === old) p.a = next;
   else p.b = next;
 }
-const panelEl = (kind) => (kind === 'files' ? $('#files') : kind === 'vnc' ? $('#vnc') : null);
-const panelApi = (kind) => (kind === 'files' ? Files : Vnc);
+// The panels that can take a pane (one at a time): the file browser, the Desktop, Teams.
+const PANELS = ['files', 'vnc', 'teams'];
+const PANEL_NAMES = { files: 'Files', vnc: 'Desktop', teams: 'Teams' };
+const panelEl = (kind) => (PANELS.includes(kind) ? $(`#${kind}`) : null);
+const panelApi = (kind) => (kind === 'files' ? Files : kind === 'vnc' ? Vnc : Teams);
 
 // What is saved: the tabs in their places (a panel is not reopened by a reload).
 function plain(n) {
@@ -2632,7 +2689,7 @@ function applyLayout() {
     }
   }
   // Panels fill their pane; one that is not a pane covers everything, as it always did.
-  for (const kind of ['files', 'vnc']) {
+  for (const kind of PANELS) {
     const el = panelEl(kind);
     const leaf = out.leaves.find((l) => l.kind === kind);
     el.classList.toggle('docked', !!leaf && multi);
@@ -2644,7 +2701,7 @@ function applyLayout() {
   }
 
   // A panel covering everything (not one of the panes) hides the panes' bars and splitters too.
-  const covered = ['files', 'vnc'].some((k) => !panelEl(k).hidden && !panelEl(k).classList.contains('docked'));
+  const covered = PANELS.some((k) => !panelEl(k).hidden && !panelEl(k).classList.contains('docked'));
   barsEl.hidden = splittersEl.hidden = covered;
 
   // Title bars of the terminals and the splitters.
@@ -2770,7 +2827,7 @@ function splitLeaf(target, content, side) {
 }
 
 // Dropped on a pane: `target` the pane, `where` an edge or 'center'.
-// `drag` is { kind: 'tab', id } or { kind: 'files' | 'vnc' }.
+// `drag` is { kind: 'tab', id } or { kind: 'files' | 'vnc' | 'teams' }.
 function dropOn(target, where, drag) {
   const wasFocus = layout.focus;
   void wasFocus;
@@ -2819,7 +2876,7 @@ function dropOn(target, where, drag) {
       splitLeaf(target, N, where);
       layout.focus = N;
     }
-    closePanel(kind === 'files' ? 'vnc' : 'files');
+    for (const other of PANELS) if (other !== kind) closePanel(other);
     const api = panelApi(kind);
     if (!api.isOpen()) api.open();
   }
@@ -2830,10 +2887,12 @@ function dropOn(target, where, drag) {
 }
 
 // A panel was closed or opened by its own button: keep the panes in step.
-for (const kind of ['files', 'vnc']) {
+for (const kind of PANELS) {
   new MutationObserver(() => {
     const el = panelEl(kind);
     const leaf = leafOfKind(kind);
+    // One panel at a time: the one opening sends the others away.
+    if (!el.hidden) for (const other of PANELS) if (other !== kind && !panelEl(other).hidden) closePanel(other);
     if (el.hidden && leaf) {
       if (tabLeaves().length && removeLeaf(leaf, { closePanelToo: false })) { barKey = null; relayout({ focus: false }); return; }
     }
@@ -2844,7 +2903,7 @@ for (const kind of ['files', 'vnc']) {
 }
 
 // -- the drop zones, while something draggable is on its way
-let drag = null; // { kind: 'tab', id } | { kind: 'files' | 'vnc' }
+let drag = null; // { kind: 'tab', id } | { kind: 'files' | 'vnc' | 'teams' }
 function startDock(d) {
   if (mobile.matches) return;
   drag = d;
@@ -2907,7 +2966,7 @@ document.addEventListener('pointermove', (e) => { if (drag && e.buttons === 0) e
 document.addEventListener('pointerdown', () => { if (drag) endDock(); }, true);
 document.addEventListener('keydown', (e) => { if (drag && e.key === 'Escape') endDock(); }, true);
 window.addEventListener('blur', () => { if (drag) endDock(); });
-for (const [sel, kind] of [['.files-btn', 'files'], ['.vnc-btn', 'vnc']]) {
+for (const [sel, kind] of [['.files-btn', 'files'], ['.vnc-btn', 'vnc'], ['.teams-btn', 'teams']]) {
   for (const b of document.querySelectorAll(sel)) {
     b.draggable = true;
     b.addEventListener('dragstart', (e) => {
@@ -2943,7 +3002,7 @@ function layoutTree(n = layout.root) {
   if (n.type === 'leaf') {
     if (n.kind === 'tab') return n.tabId ? { k: 'tab', t: n.tabId, g: sessionOf(n.tabId) || '' } : null;
     if (n.kind === 'files') return { k: 'files', p: Files.path() };
-    return { k: 'vnc' };
+    return { k: n.kind };
   }
   const a = layoutTree(n.a), b = layoutTree(n.b);
   if (a && b) return { d: n.dir, f: Math.round(n.frac * 1000) / 1000, a, b };
@@ -2952,10 +3011,10 @@ function layoutTree(n = layout.root) {
 // What two arrangements must share to be "the same layout": the panes and the splits, not their sizes.
 const layoutSig = (t) => (!t ? '' : t.k === 'tab' ? `t:${t.t}` : t.k ? t.k : `${t.d}(${layoutSig(t.a)},${layoutSig(t.b)})`);
 const leafList = (t) => (t.k ? [t] : [...leafList(t.a), ...leafList(t.b)]);
-const panelAvailable = (kind) => [...document.querySelectorAll(kind === 'files' ? '.files-btn' : '.vnc-btn')].some((b) => !b.hidden);
+const panelAvailable = (kind) => PANELS.includes(kind) && [...document.querySelectorAll(`.${kind}-btn`)].some((b) => !b.hidden);
 
 function defaultLayoutName(tree) {
-  const names = leafList(tree).map((l) => (l.k === 'files' ? 'Files' : l.k === 'vnc' ? 'Desktop' : sessionLabel(l.t))).filter(Boolean);
+  const names = leafList(tree).map((l) => PANEL_NAMES[l.k] || sessionLabel(l.t)).filter(Boolean);
   return [...new Set(names)].join(' + ').slice(0, 80) || 'Layout';
 }
 
@@ -3011,7 +3070,7 @@ function openLayout(item) {
     toast(`The terminals of "${item.name}" are no longer open.`);
     return;
   }
-  for (const kind of ['files', 'vnc']) if (kind !== panel) closePanel(kind);
+  for (const kind of PANELS) if (kind !== panel) closePanel(kind);
   layout.root = root;
   const tabs = leavesOf(root).filter((l) => l.kind === 'tab');
   layout.focus = tabs.find((l) => l.tabId === state.active) || tabs[0];

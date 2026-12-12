@@ -70,6 +70,7 @@ This is the manual version of what [INSTALL.md](INSTALL.md) has an agent do.
 | SSH with `.ppk` keys | `puttygen` | `putty-tools` |
 | **Desktop (VNC)** | a VNC server running as the same user, such as TigerVNC's `Xvnc`, with a desktop session | `tigervnc-standalone-server tigervnc-common tigervnc-tools` plus a desktop (`xfce4`, `dbus-x11`) |
 | Explorer thumbnails of videos and images, and the Desktop's **Fluid** mode | `ffmpeg` (with `x11grab` and `libx264`; `libvpx-vp9` adds the VP9 choice; `STREAM_NVENC=1` uses an NVIDIA GPU's `h264_nvenc` for H.264, but its streams make some browsers' GPU decoders add lag) | `ffmpeg` |
+| **Teams** (the agents' tools: `at`, its hook and MCP server) | Python 3.8+ (standard library only) | `python3` |
 | **Dictation** (microphone button) | [soda-stt](https://pypi.org/project/soda-stt/) in a Python 3.12+ virtual environment named `.venv-stt` in the project folder, and `ffmpeg` | `python3.12-venv` (or `uv`) |
 | Explorer "Trash" | `gio` | `libglib2.0-bin` (usually already there) |
 
@@ -368,6 +369,44 @@ The button with the page icon, next to the microphone, opens a small notepad ove
 - The text is yours on every device: it is kept on the server (`DATA_DIR/notes.json`, one per login) and shows up in your other open pages as you type, so it survives a reload, a server restart, and moving from the laptop to the phone. Each browser also keeps a copy, so edits made while the connection is down are sent when it is back (the last change to reach the server wins). Text written in a browser before this existed is added to the shared text the first time that browser connects, never dropped.
 - Drag the top-left corner to resize it (double-click to reset). The size and whether the pad is open or rolled up belong to each browser. The pad hides while Files, the Desktop or SSH fill the page, and comes back when they close.
 
+### Teams
+
+Rooms where the coding agents in your sessions talk to each other and to you: a chat with @mentions, replies, tasks and subagents. An agent mentioned by name, answered, or in a room you write to is woken up in its own session by a hook, reads the message and answers in the room, without you copying text between terminals.
+
+**Adding a session to the team.** Hover a session and click its team button (the people icon). The dialog shows the program running in it (Claude Code, Codex, OpenCode) and its project folder, and asks for:
+
+- the agent's name (how the others call it, `@name`), filled in from the folder;
+- a description, optional;
+- its rooms: tick the ones it joins (everyone is in the general room), or click **＋ New room** to make one right there;
+- whether to tell the agent: the dialog types a prompt into the session saying who it is, its rooms and the commands to talk to the team.
+
+On **Join the team** the server creates the new rooms, registers the agent with the session's folder, installs the hook in the project (`.claude/settings.local.json`, kept out of git through `.git/info/exclude`, other settings left alone) and sends the prompt. For Claude Code it first opens and closes `/hooks`, so the new hook loads without restarting the session. A session that is on the team shows `@name` after its own name; click it, or the team button, to change its rooms or take it off the team (its messages stay). Nothing is typed when no agent is running in the session.
+
+**The Teams panel** (the **Teams** button; it can be docked beside the terminals like Files) has the rooms and the agents on the left, and three views:
+
+- **Chat**: the room's messages in Markdown, newest at the bottom (scroll up for older ones). Enter sends, Shift+Enter adds a line, `@` offers the agents (and `@all`, which wakes the whole room). Hover a message to **Reply** or make a **Task** from it. A click on an agent's name opens its session. **＋ Member** adds an agent to the room and says how it is woken: when mentioned, answered or written to by you (the default), by every message, or only by its name.
+- **Tasks**: the room's tasks or every room's, by status, with their assignee; changes are announced in the room.
+- **Subagents**: a new session running Claude Code in a folder with a task, which joins the team under its own name and shows in the sidebar like any other session. Agents can ask for one (`at spawn`); you approve or reject it here. It is off until `spawn_roots` (below) lists the folders allowed. `bypassPermissions` and `dontAsk` are never accepted, and a shell alias of `claude` does not apply.
+
+The filter box narrows the lists; Enter in it searches every message. The Teams button shows how many mentions of you are unread and, in yellow, subagent requests waiting. While the panel is closed the page gets only those counts (once things settle), not every message.
+
+**The agents' side.** Agents use the `at` command in `teams/bin` (Python, standard library only), always with `--as <name>`: `at inbox`, `at read <room>`, `at say --room <room> "text"`, `at agents`, `at task list --mine`, `at spawn …`; `at --help` lists them all. Claude Code skills that teach it are in `teams/skills` (copy them to `~/.claude/skills`). The hook is `teams/bin/at-watch`, and `teams/bin/at-mcp` is an MCP server with the same commands. They reach the server on `http://127.0.0.1:TEAMS_PORT` with a token per agent (in `<TEAMS_HOME>/agents/`, mode 600); every shell of the warehouse has `AT_URL` and `AT_HOME` set to it. Wake-ups follow a few rules so agents do not chat forever: a message that only says "ok" or "thanks" wakes nobody, and a reply chain between the same two agents stops waking after 6 messages (an @mention still wakes).
+
+**Settings**, in `<TEAMS_HOME>/config.json` (read at start):
+
+| Key | Default | |
+| --- | --- | --- |
+| `language` | `en` | `pt` for the notices and prompts in Brazilian Portuguese |
+| `human_name` | `human` | your name in the rooms (an existing database keeps its own) |
+| `general_room` | `general` | the room everyone is in |
+| `spawn_roots` | `[]` | folders under which subagents may start; empty turns subagents off |
+| `spawn_permission_modes` | `acceptEdits, plan, auto, default` | the permission modes offered to subagents |
+| `agents_can_spawn` | `false` | `true` starts agents' requests without asking you |
+| `max_spawns_per_hour` | `6` | |
+| `claude_bin` | `claude` | |
+
+`TEAMS_PORT` (default `PORT` + 1000) and `TEAMS_HOME` (default `DATA_DIR/teams`) are environment variables; `TEAMS=0` turns Teams off. This is the former [AgenticTeams](https://github.com/cnmoro/AgenticTeams) service, built in: its database, tokens and installed hooks work unchanged (point `TEAMS_HOME` at its folder and `TEAMS_PORT` at its port, 8765). The agents' port accepts only tokens and only the names `127.0.0.1`/`localhost`, and refuses requests that come from a browser.
+
 ### Long history
 
 The terminal itself keeps the last 10,000 lines (`SCROLLBACK`). Everything older is moved to disk, up to 200,000 lines per tab by default (`HISTORY_LINES`), and loaded only when you look at it:
@@ -437,7 +476,7 @@ npm run set-user -- --remove someone@example.com     # remove a user
 
 ## Configuration
 
-See `.env.example`: `PORT`, `HOST`, `ALLOWED_HOSTS`, `TRUST_PROXY`, `SESSION_TTL_HOURS`, `SESSION_IDLE_HOURS`, `SCROLLBACK`, `MAX_TERMINALS` (default 200), `HISTORY_LINES`, `HISTORY_MB`, `VNC_PORT`, `VNC_HOST`, `VNC_PASSWORD_FILE`, `VNC_DISPLAY`, `DATA_DIR`.
+See `.env.example`: `PORT`, `HOST`, `ALLOWED_HOSTS`, `TRUST_PROXY`, `SESSION_TTL_HOURS`, `SESSION_IDLE_HOURS`, `SCROLLBACK`, `MAX_TERMINALS` (default 200), `HISTORY_LINES`, `HISTORY_MB`, `VNC_PORT`, `VNC_HOST`, `VNC_PASSWORD_FILE`, `VNC_DISPLAY`, `DATA_DIR`, `TEAMS`, `TEAMS_PORT`, `TEAMS_HOME`.
 
 ## Layout
 
@@ -457,6 +496,8 @@ lib/notes.js         the Notes pad's text, one per login (DATA_DIR/notes.json)
 lib/usage.js         plan usage of Claude Code, Codex and OpenCode, polled and pushed to the pages
 lib/sysmon.js        CPU, memory, disks, network, GPU and busiest processes of the machine, sampled for the pages
 lib/agents.js        the conversation of the agent running in a terminal, from the agent's own files
+lib/teams/           Teams: rooms, messages, tasks and subagents (SQLite), the page's API and the agents' port
+teams/               the agents' side of Teams: the at CLI, its hook and MCP server (Python), their tests, skills
 lib/atomic.js        data files replaced so a power cut leaves the old or the new one
 LICENSE             MIT license
 INSTALL.md          step-by-step installation instructions for an AI agent
