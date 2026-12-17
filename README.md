@@ -211,8 +211,14 @@ sessions side by side, a terminal and the explorer, or four terminals.
 Clicking or typing in a pane gives it the keyboard (and the tab strip shows its
 session); choosing a session or tab replaces what that pane shows. Drag the lines
 between panes to resize (double-click: halves); the ✕ on a pane's title bar closes
-the pane (the terminal keeps running). The arrangement of terminals is remembered
-in this browser. Not offered on phones.
+the pane (the terminal keeps running). Not offered on phones.
+
+**Several windows.** Each browser window or tab keeps its own panes and the
+terminal in use, and gets them back on reload: one window can show three sessions
+side by side and another window three other sessions. A new window starts with the
+panes of the window used last. If two windows show the same terminal, it takes the
+size of the window you last used; going back to the other window fits it to that window
+again.
 
 **Saved layouts.** Once the screen is split, a **Layouts** section appears in the
 sidebar above the sessions. **+ Save** keeps the panes on screen under a name:

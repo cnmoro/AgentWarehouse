@@ -30,6 +30,26 @@ function storage(key, value) {
   return null;
 }
 
+// What is on screen (the split panes, the tab in use) belongs to the window:
+// each browser window or tab keeps its own in sessionStorage, so two windows can
+// show different sessions side by side and each gets its own back on reload.
+// localStorage keeps the last one written, the start of a new window.
+function winStorage(key, value) {
+  try {
+    if (value === undefined) {
+      let v = sessionStorage.getItem(key);
+      if (v === null) {
+        v = localStorage.getItem(key);
+        if (v !== null) sessionStorage.setItem(key, v);
+      }
+      return v;
+    }
+    sessionStorage.setItem(key, value);
+    localStorage.setItem(key, value);
+  } catch { /* private mode etc. */ }
+  return null;
+}
+
 const state = {
   ws: null,
   connected: false,
@@ -37,7 +57,7 @@ const state = {
   groups: null,         // [{ id, name }] sessions in sidebar order; null: a server without sessions
   activity: new Set(),  // terminals whose screen changed since they were last on screen
   views: new Map(),     // id -> view (see createView)
-  active: storage('wt.active'),
+  active: winStorage('wt.active'),
   pendingActivate: null,
   closedAt: null,         // position of a closed tab in its session, to open its neighbour
   closedSessionAt: null,  // position of a closed session in the sidebar
@@ -1084,7 +1104,7 @@ function activate(id) {
   if (hist.open && hist.id !== id) histClose();
   hideHistPill();
   state.active = id;
-  storage('wt.active', id);
+  winStorage('wt.active', id);
   if (state.ctrlSticky) setCtrlSticky(false);
   state.activity.delete(id);
   rememberLastTab(id);
@@ -2572,7 +2592,7 @@ function plain(n) {
 }
 function saveLayout() {
   const p = plain(layout.root);
-  storage('wt.layout', p && !p.t ? JSON.stringify({ tree: p, focus: state.active }) : '');
+  winStorage('wt.layout', p && !p.t ? JSON.stringify({ tree: p, focus: state.active }) : '');
   renderLayouts();
 }
 function inflate(p) {
@@ -2583,7 +2603,7 @@ function inflate(p) {
   return { type: 'node', dir: p.d === 'v' ? 'v' : 'h', frac: Math.max(MIN_FRAC, Math.min(1 - MIN_FRAC, Number(p.f) || 0.5)), a, b };
 }
 try {
-  const saved = JSON.parse(storage('wt.layout') || 'null');
+  const saved = JSON.parse(winStorage('wt.layout') || 'null');
   const root = saved && inflate(saved.tree);
   if (root && leavesOf(root).length <= MAX_PANES) {
     layout.root = root;
@@ -2804,7 +2824,7 @@ function removeLeaf(leaf, { closePanelToo = true } = {}) {
   if (closePanelToo && leaf.kind !== 'tab') closePanel(leaf.kind);
   if (!layout.focus || !leavesOf().includes(layout.focus)) layout.focus = tabLeaves()[0] || leavesOf()[0];
   const f = focusedTabLeaf();
-  if (f && f.tabId && state.active !== f.tabId) { state.active = f.tabId; storage('wt.active', f.tabId); }
+  if (f && f.tabId && state.active !== f.tabId) { state.active = f.tabId; winStorage('wt.active', f.tabId); }
   return true;
 }
 function closeLeaf(leaf) {
@@ -2857,7 +2877,7 @@ function dropOn(target, where, drag) {
       layout.focus = N;
     }
     state.active = id;
-    storage('wt.active', id);
+    winStorage('wt.active', id);
     state.activity.delete(id);
     rememberLastTab(id);
   } else {
@@ -3077,7 +3097,7 @@ function openLayout(item) {
   const id = layout.focus.tabId;
   if (state.active && state.active !== id && state.views.has(state.active)) rememberSeen(state.active);
   state.active = id;
-  storage('wt.active', id);
+  winStorage('wt.active', id);
   state.activity.delete(id);
   rememberLastTab(id);
   if (panel) {
