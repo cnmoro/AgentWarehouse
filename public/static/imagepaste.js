@@ -1,7 +1,8 @@
 'use strict';
 // Pasting an image (Ctrl+V / ⌘V with an image and no text on the clipboard):
-// a dialog shows it and offers two ways to turn it into text, OCR on the server
-// (faster-paddle) or a prompt to a multimodal model (OpenRouter). The text comes
+// a dialog shows it and offers to turn it into text, by OCR on the server
+// (faster-paddle) or a prompt to a multimodal model (OpenRouter), or to save it
+// as a file on the server (/tmp) and give its path, for an agent. The text comes
 // back in a second dialog, to copy or paste into the terminal (or Notes) it was
 // pasted in. Needs a server with the 'image-paste' feature (lib/image.js).
 // Uses from app.js: state, toast, sendInput, isMac.
@@ -105,6 +106,8 @@
     };
     const ocr = radio('ocr', 'Extract the text (OCR)');
     const ask = radio('ask', 'Ask a multimodal model');
+    const save = radio('save', 'Save it as a file on the server (its path, for an agent)');
+    const all = { ocr, ask, save };
     const prompt = h('textarea', { name: 'prompt', rows: 3, spellcheck: 'false', 'aria-label': 'Prompt' });
     const promptBox = h('label', { class: 'tm-field', hidden: true }, h('span', { class: 'tm-label', text: 'Prompt' }), prompt,
       h('small', { class: 'tm-muted', text: 'Ctrl+Enter runs it.' }));
@@ -113,7 +116,7 @@
     const form = h('form', { class: 'tm-form', method: 'dialog' },
       h('h3', { text: 'Pasted image' }),
       h('div', { class: 'ip-preview' }, h('img', { src: url, alt: 'The pasted image' })),
-      h('fieldset', { class: 'tm-fieldset ip-modes' }, h('legend', { text: 'What to do with it' }), ocr.row, ask.row, note),
+      h('fieldset', { class: 'tm-fieldset ip-modes' }, h('legend', { text: 'What to do with it' }), ocr.row, ask.row, save.row, note),
       promptBox, err,
       h('div', { class: 'tm-row tm-buttons' }, h('span', { class: 'tm-spacer' }),
         h('button', { class: 'tool-btn', type: 'button', text: 'Cancel', onclick: () => dlg.close() }), run));
@@ -124,14 +127,14 @@
       if (!dlg.dataset.done) { open = false; refocus(dest); } // else the result dialog is open now
     });
 
-    const mode = () => (ocr.input.checked ? 'ocr' : ask.input.checked ? 'ask' : null);
+    const mode = () => Object.keys(all).find((k) => all[k].input.checked) || null;
+    const enable = () => { ocr.input.disabled = !st.ocr; ask.input.disabled = !st.ask; save.input.disabled = !st.save; };
     const sync = () => {
       promptBox.hidden = mode() !== 'ask';
       run.disabled = !mode();
       if (mode() === 'ask') prompt.focus();
     };
-    ocr.input.addEventListener('change', sync);
-    ask.input.addEventListener('change', sync);
+    for (const r of Object.values(all)) r.input.addEventListener('change', sync);
     form.onsubmit = (e) => e.preventDefault(); // until the server has answered
     prompt.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); } });
 
@@ -139,8 +142,7 @@
     try { st = await getStatus(); } catch (x) { note.textContent = `Could not ask the server: ${x.message || x}`; return; }
     if (!dlg.open) return;
     prompt.value = st.prompt || '';
-    ocr.input.disabled = !st.ocr;
-    ask.input.disabled = !st.ask;
+    enable();
     ask.row.querySelector('span').textContent = `Ask a multimodal model (${st.model})`;
     const off = [];
     if (!st.ocr) off.push('OCR is not installed on this server');
@@ -148,10 +150,10 @@
     note.textContent = off.length ? `${off.join('; ')} (see the README).` : '';
     note.hidden = !off.length;
     const last = remember(MODE_KEY);
-    const pick = (last === 'ask' && st.ask) || !st.ocr ? ask : ocr;
-    if (!pick.input.disabled) pick.input.checked = true;
+    const pick = [all[last], ocr, ask, save].find((r) => r && !r.input.disabled);
+    if (pick) pick.input.checked = true;
     sync();
-    if (mode() === 'ocr') run.focus();
+    if (mode() !== 'ask') run.focus();
 
     form.onsubmit = async (e) => {
       e.preventDefault();
@@ -160,18 +162,20 @@
       remember(MODE_KEY, m);
       err.hidden = true;
       run.disabled = true;
-      ocr.input.disabled = ask.input.disabled = prompt.disabled = true;
-      run.textContent = m === 'ocr' ? 'Reading…' : 'Asking…';
+      for (const r of Object.values(all)) r.input.disabled = true;
+      prompt.disabled = true;
+      run.textContent = { ocr: 'Reading…', ask: 'Asking…', save: 'Saving…' }[m];
       ctl = new AbortController();
       try {
-        const data = m === 'ocr'
-          ? await call('/api/image/ocr', { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file, signal: ctl.signal })
+        const data = m !== 'ask'
+          ? await call(`/api/image/${m}`, { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file, signal: ctl.signal })
           : await call('/api/image/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ image: url.slice(url.indexOf(',') + 1), prompt: prompt.value }), signal: ctl.signal });
         ctl = null;
         dlg.dataset.done = '1';
         dlg.close();
-        resultDialog(m === 'ocr' ? 'Text in the image' : `Answer of ${data.model || st.model}`, clean(data.text || ''), dest);
+        if (m === 'save') resultDialog('Saved on the server', clean(data.text || ''), dest, { rows: 2, hint: 'Paste the path to your agent: it reads the image from there. Files older than 7 days are removed.' });
+        else resultDialog(m === 'ocr' ? 'Text in the image' : `Answer of ${data.model || st.model}`, clean(data.text || ''), dest);
       } catch (x) {
         ctl = null;
         if (!dlg.open) return; // cancelled
@@ -179,23 +183,23 @@
         err.hidden = false;
         run.textContent = 'Run';
         run.disabled = false;
-        ocr.input.disabled = !st.ocr;
-        ask.input.disabled = !st.ask;
+        enable();
         prompt.disabled = false;
       }
     };
   }
 
-  function resultDialog(title, text, dest) {
+  function resultDialog(title, text, dest, { rows = 14, hint = '' } = {}) {
     const empty = !text.trim();
     const note = h('div', { class: 'tm-error', hidden: true });
-    const box = h('textarea', { class: 'ip-text', rows: 14, spellcheck: 'false', 'aria-label': title });
+    const box = h('textarea', { class: `ip-text${rows < 4 ? ' short' : ''}`, rows, spellcheck: 'false', 'aria-label': title });
     box.value = empty ? '' : text;
     const target = dest && dest.notes ? 'Insert in Notes' : 'Paste into terminal';
     const canSend = !empty && dest && (dest.notes ? !!window.Notes : state.tabs.some((t) => t.id === dest.tab));
     const form = h('form', { class: 'tm-form', method: 'dialog' },
       h('h3', { text: title }),
       empty ? h('p', { class: 'tm-muted', text: 'No text was found in the image.' }) : box,
+      hint ? h('small', { class: 'tm-muted', text: hint }) : null,
       note,
       h('div', { class: 'tm-row tm-buttons' },
         canSend ? h('button', { class: 'tool-btn', type: 'button', text: target, onclick: () => {

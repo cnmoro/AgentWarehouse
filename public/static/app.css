@@ -1651,3 +1651,4 @@ button.tm-author:hover { color: var(--accent); text-decoration: underline; }
 .ip-choice input { margin: 0; accent-color: var(--accent); }
 .ip-choice:has(input:disabled) { opacity: .5; cursor: default; }
 .ip-text { min-height: 200px; max-height: calc(100dvh - 200px); font: 12.5px/1.45 var(--mono) !important; white-space: pre; overflow: auto; }
+.ip-text.short { min-height: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

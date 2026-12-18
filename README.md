@@ -324,12 +324,13 @@ python3.12 -m venv .venv-stt && .venv-stt/bin/pip install soda-stt   # about 200
 
 ### Pasted images
 
-Press **Ctrl+V** (⌘V on a Mac) in a terminal with an image on the clipboard, a screenshot for instance, and a dialog shows the image with two choices:
+Press **Ctrl+V** (⌘V on a Mac) in a terminal with an image on the clipboard, a screenshot for instance, and a dialog shows the image with three choices:
 
 - **Extract the text (OCR)**: the server reads the text with [faster-paddle](https://github.com/cnmoro/faster-paddle) (model `small`, on this machine's CPU; nothing leaves the machine).
 - **Ask a multimodal model**: the image and a prompt go to a model on [OpenRouter](https://openrouter.ai) (`openai/gpt-6-luna` unless `IMAGE_MODEL` names another). The prompt starts as *Converter para markdown preservando a estrutura* (`IMAGE_PROMPT` changes it), and you can type another one. Ctrl+Enter runs it.
+- **Save it as a file on the server**: the image is written to `/tmp/aw-images-<uid>/` (a folder only the server's user can open; files older than 7 days are removed) and you get its path, to paste to a coding agent, which reads the image from there.
 
-The text comes back in a second dialog, where you can edit it, **Copy** it, or **Paste into terminal** (the terminal you pasted in, as one bracketed paste; nothing is run). In the [Notes](#notes) pad the button is **Insert in Notes**. The dialog remembers the last choice. When the clipboard has text too (cells copied from a spreadsheet, for instance), the text is pasted as before. Other text fields of the page keep the browser's own paste.
+The text (or the path) comes back in a second dialog, where you can edit it, **Copy** it, or **Paste into terminal** (the terminal you pasted in, as one bracketed paste; nothing is run). In the [Notes](#notes) pad the button is **Insert in Notes**. The dialog remembers the last choice. When the clipboard has text too (cells copied from a spreadsheet, for instance), the text is pasted as before. Other text fields of the page keep the browser's own paste.
 
 Set up OCR with a virtual environment in the project folder (about 75 MB, the models included):
 
@@ -343,7 +344,7 @@ python3 -m venv .venv-ocr && .venv-ocr/bin/pip install faster-paddle
 OPENROUTER_API_KEY=sk-or-...
 ```
 
-The key stays on the server: the page only learns whether there is one. Images are at most 20 MB. At most two requests to the model run at once, 20 a minute per login, and an answer is at most 8,192 tokens; at most three images wait for OCR. Control characters (escape sequences, for instance) are removed from the text before it is shown, so an answer cannot run anything when it is pasted. A choice that the server cannot do is shown greyed out, with the reason.
+The key stays on the server: the page only learns whether there is one. Images are at most 20 MB (on a machine where `/tmp` is in memory, saved images take memory until they are removed). At most two requests to the model run at once, 20 a minute per login, and an answer is at most 8,192 tokens; at most three images wait for OCR. Control characters (escape sequences, for instance) are removed from the text before it is shown, so an answer cannot run anything when it is pasted. A choice that the server cannot do is shown greyed out, with the reason.
 
 ### Usage panel
 
