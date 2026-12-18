@@ -72,6 +72,8 @@ This is the manual version of what [INSTALL.md](INSTALL.md) has an agent do.
 | Explorer thumbnails of videos and images, and the Desktop's **Fluid** mode | `ffmpeg` (with `x11grab` and `libx264`; `libvpx-vp9` adds the VP9 choice; `STREAM_NVENC=1` uses an NVIDIA GPU's `h264_nvenc` for H.264, but its streams make some browsers' GPU decoders add lag) | `ffmpeg` |
 | **Teams** (the agents' tools: `at`, its hook and MCP server) | Python 3.8+ (standard library only) | `python3` |
 | **Dictation** (microphone button) | [soda-stt](https://pypi.org/project/soda-stt/) in a Python 3.12+ virtual environment named `.venv-stt` in the project folder, and `ffmpeg` | `python3.12-venv` (or `uv`) |
+| **Pasted images**, OCR | [faster-paddle](https://github.com/cnmoro/faster-paddle) in a Python virtual environment named `.venv-ocr` in the project folder | `python3-venv` |
+| **Pasted images**, prompt to a model | an [OpenRouter](https://openrouter.ai) API key in `.env` (`OPENROUTER_API_KEY`) | — |
 | Explorer "Trash" | `gio` | `libglib2.0-bin` (usually already there) |
 
 Only Node and the build tools are required to start; each other row switches on one feature, and the page hides or explains a feature whose tool is missing. noVNC, xterm.js, marked and DOMPurify come from npm, so they need nothing more.
@@ -320,6 +322,29 @@ python3.12 -m venv .venv-stt && .venv-stt/bin/pip install soda-stt   # about 200
 
 (`STT_PYTHON` points at another interpreter that has soda-stt.) The engine starts on first use and stops after five idle minutes. Browsers only allow the microphone on **HTTPS** or on `localhost`, so over plain `http://` on the Tailscale or home-network address the button explains that instead of recording; see [HTTPS with `tailscale serve`](#https-with-tailscale-serve-recommended). On a phone, holding the button also works by touch.
 
+### Pasted images
+
+Press **Ctrl+V** (⌘V on a Mac) in a terminal with an image on the clipboard, a screenshot for instance, and a dialog shows the image with two choices:
+
+- **Extract the text (OCR)**: the server reads the text with [faster-paddle](https://github.com/cnmoro/faster-paddle) (model `small`, on this machine's CPU; nothing leaves the machine).
+- **Ask a multimodal model**: the image and a prompt go to a model on [OpenRouter](https://openrouter.ai) (`openai/gpt-6-luna` unless `IMAGE_MODEL` names another). The prompt starts as *Converter para markdown preservando a estrutura* (`IMAGE_PROMPT` changes it), and you can type another one. Ctrl+Enter runs it.
+
+The text comes back in a second dialog, where you can edit it, **Copy** it, or **Paste into terminal** (the terminal you pasted in, as one bracketed paste; nothing is run). In the [Notes](#notes) pad the button is **Insert in Notes**. The dialog remembers the last choice. When the clipboard has text too (cells copied from a spreadsheet, for instance), the text is pasted as before. Other text fields of the page keep the browser's own paste.
+
+Set up OCR with a virtual environment in the project folder (about 75 MB, the models included):
+
+```sh
+python3 -m venv .venv-ocr && .venv-ocr/bin/pip install faster-paddle
+```
+
+(`OCR_PYTHON` points at another interpreter that has faster-paddle; `OCR_MODEL` is `tiny`, `small` or `medium`.) The engine starts on the first image and stops after five idle minutes. For the model, put the key in `.env` (git-ignored; keep it mode 600) and restart the server:
+
+```sh
+OPENROUTER_API_KEY=sk-or-...
+```
+
+The key stays on the server: the page only learns whether there is one. Images are at most 20 MB. At most two requests to the model run at once, 20 a minute per login, and an answer is at most 8,192 tokens; at most three images wait for OCR. Control characters (escape sequences, for instance) are removed from the text before it is shown, so an answer cannot run anything when it is pasted. A choice that the server cannot do is shown greyed out, with the reason.
+
 ### Usage panel
 
 When Claude Code, Codex or OpenCode is signed in for the user the server runs as, a small see-through panel floats
@@ -482,7 +507,7 @@ npm run set-user -- --remove someone@example.com     # remove a user
 
 ## Configuration
 
-See `.env.example`: `PORT`, `HOST`, `ALLOWED_HOSTS`, `TRUST_PROXY`, `SESSION_TTL_HOURS`, `SESSION_IDLE_HOURS`, `SCROLLBACK`, `MAX_TERMINALS` (default 200), `HISTORY_LINES`, `HISTORY_MB`, `VNC_PORT`, `VNC_HOST`, `VNC_PASSWORD_FILE`, `VNC_DISPLAY`, `DATA_DIR`, `TEAMS`, `TEAMS_PORT`, `TEAMS_HOME`.
+See `.env.example`: `PORT`, `HOST`, `ALLOWED_HOSTS`, `TRUST_PROXY`, `SESSION_TTL_HOURS`, `SESSION_IDLE_HOURS`, `SCROLLBACK`, `MAX_TERMINALS` (default 200), `HISTORY_LINES`, `HISTORY_MB`, `VNC_PORT`, `VNC_HOST`, `VNC_PASSWORD_FILE`, `VNC_DISPLAY`, `DATA_DIR`, `TEAMS`, `TEAMS_PORT`, `TEAMS_HOME`, `OCR_PYTHON`, `OCR_MODEL`, `OPENROUTER_API_KEY`, `IMAGE_MODEL`, `IMAGE_PROMPT`.
 
 ## Layout
 
@@ -496,6 +521,8 @@ lib/vnc.js           WebSocket relay to the VNC server
 lib/stream.js        Fluid desktop: ffmpeg screen capture to video over a WebSocket
 lib/ssh.js           saved SSH connections and key conversion
 lib/stt.js           dictation: recordings in, text out, through scripts/stt-worker.py
+lib/image.js         pasted images: OCR through scripts/ocr-worker.py, or a prompt to a model on OpenRouter
+lib/pyworker.js      the Python helper process that the dictation and the OCR share
 lib/tls.js           self-signed certificate for HTTPS=1
 lib/layouts.js       saved layouts of panes (DATA_DIR/layouts.json)
 lib/notes.js         the Notes pad's text, one per login (DATA_DIR/notes.json)

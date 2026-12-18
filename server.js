@@ -16,6 +16,7 @@ const ssh = require('./lib/ssh');
 const vnc = require('./lib/vnc');
 const vstream = require('./lib/stream');
 const stt = require('./lib/stt');
+const image = require('./lib/image');
 const tls = require('./lib/tls');
 const { Layouts } = require('./lib/layouts');
 const { Notes } = require('./lib/notes');
@@ -341,6 +342,7 @@ app.get('/', (req, res) => {
 app.use('/api/files', files.router({ sessionFrom, sameOrigin, dataDir: DATA_DIR, terminals }));
 app.use('/api/ssh', ssh.router({ sessionFrom, sameOrigin, dataDir: DATA_DIR, terminals }));
 app.use('/api/stt', stt.router({ sessionFrom, sameOrigin }));
+app.use('/api/image', image.router({ sessionFrom, sameOrigin }));
 if (teams) {
   // The page signs in as the human user (the login cookie); a Bearer token works here too.
   app.use('/teams/api', teams.router((req, res) => {
@@ -607,7 +609,7 @@ function onConnection(ws, session) {
   clients.add(client);
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
-  send(client, { t: 'hello', email: session.email, scrollback: SCROLLBACK, maxTabs: MAX_TABS, features: ['sessions', 'files', 'view', 'vnc', 'vnc-target', 'ssh', 'layouts', 'notes', 'changed-at', 'folders', 'separators', 'colors', 'agent-log', 'sysmon', ...(teams ? ['teams'] : []), ...(usageOn ? ['usage'] : []), ...(vnc.isUp() ? ['vnc-local'] : []), ...(vstream.info().ok ? ['vnc-fluid:' + vstream.info().codecs.join('+') + (vstream.info().nvenc ? '+gpu' : '')] : [])] });
+  send(client, { t: 'hello', email: session.email, scrollback: SCROLLBACK, maxTabs: MAX_TABS, features: ['sessions', 'files', 'view', 'vnc', 'vnc-target', 'ssh', 'layouts', 'notes', 'changed-at', 'folders', 'separators', 'colors', 'agent-log', 'sysmon', 'image-paste', ...(teams ? ['teams'] : []), ...(usageOn ? ['usage'] : []), ...(vnc.isUp() ? ['vnc-local'] : []), ...(vstream.info().ok ? ['vnc-fluid:' + vstream.info().codecs.join('+') + (vstream.info().nvenc ? '+gpu' : '')] : [])] });
   syncClient(client);
   if (teams) send(client, { t: 'teams', ...teams.summary() });
   send(client, { t: 'layouts', list: layouts.list() });

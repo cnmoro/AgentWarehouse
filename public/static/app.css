@@ -1607,7 +1607,7 @@ button.tm-author:hover { color: var(--accent); text-decoration: underline; }
 .tm-form h3 { margin: 0; font-size: 15px; }
 .tm-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .tm-label { font-size: 12px; color: var(--muted); }
-.tm-form input:not([type=checkbox]), .tm-form textarea, .tm-newroom input {
+.tm-form input:not([type=checkbox]):not([type=radio]), .tm-form textarea, .tm-newroom input {
   padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); font: 13.5px var(--sans); outline: none; min-width: 0;
 }
 .tm-form input:focus, .tm-form textarea:focus { border-color: var(--accent); }
@@ -1641,3 +1641,13 @@ button.tm-author:hover { color: var(--accent); text-decoration: underline; }
   .tm-views { order: 3; flex-basis: 100%; }
   .tm-views button { flex: 1; }
 }
+
+/* Pasted image (imagepaste.js), in the dialogs of Teams */
+.ip-dialog [hidden] { display: none !important; }
+.ip-preview { display: flex; justify-content: center; max-height: 240px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); overflow: hidden; }
+.ip-preview img { max-width: 100%; max-height: 238px; object-fit: contain; }
+.ip-modes { display: flex; flex-direction: column; gap: 6px; }
+.ip-choice { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+.ip-choice input { margin: 0; accent-color: var(--accent); }
+.ip-choice:has(input:disabled) { opacity: .5; cursor: default; }
+.ip-text { min-height: 200px; max-height: calc(100dvh - 200px); font: 12.5px/1.45 var(--mono) !important; white-space: pre; overflow: auto; }
