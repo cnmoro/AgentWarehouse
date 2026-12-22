@@ -9,6 +9,7 @@
 (() => {
   const MAX_BYTES = 20 * 1024 * 1024;
   const MODE_KEY = 'wt.imagePasteMode';
+  const WRAP_KEY = 'wt.imagePasteWrap'; // '0': long lines of the result are not wrapped
   let open = false;  // one image at a time
 
   const h = (tag, props = {}, ...kids) => {
@@ -194,11 +195,22 @@
     const note = h('div', { class: 'tm-error', hidden: true });
     const box = h('textarea', { class: `ip-text${rows < 4 ? ' short' : ''}`, rows, spellcheck: 'false', 'aria-label': title });
     box.value = empty ? '' : text;
+    // Wrapping is only how the box shows the text: what is copied or pasted keeps its own lines.
+    let wrap = null; // a path (the short box) always wraps
+    if (!empty && rows >= 4) {
+      const input = h('input', { type: 'checkbox', name: 'wrap' });
+      input.checked = remember(WRAP_KEY) !== '0';
+      const apply = () => box.classList.toggle('wrap', input.checked);
+      input.addEventListener('change', () => { apply(); remember(WRAP_KEY, input.checked ? '1' : '0'); });
+      apply();
+      wrap = h('label', { class: 'ip-choice ip-wrap' }, input, h('span', { text: 'Word wrap' }));
+    }
     const target = dest && dest.notes ? 'Insert in Notes' : 'Paste into terminal';
     const canSend = !empty && dest && (dest.notes ? !!window.Notes : state.tabs.some((t) => t.id === dest.tab));
     const form = h('form', { class: 'tm-form', method: 'dialog' },
       h('h3', { text: title }),
       empty ? h('p', { class: 'tm-muted', text: 'No text was found in the image.' }) : box,
+      wrap,
       hint ? h('small', { class: 'tm-muted', text: hint }) : null,
       note,
       h('div', { class: 'tm-row tm-buttons' },
