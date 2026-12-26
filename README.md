@@ -208,7 +208,9 @@ secrets.
 The area under the tab strip can be split into as many panes as you like. Drag a
 tab, a session from the sidebar, a pane's title bar, or the Files / Desktop
 button over it: the half of the pane under the pointer, nearest the edge you
-approach, takes it; the middle of a pane swaps the two. So you can have two
+approach, takes it; the middle of a pane swaps the two. Dropped at the very edge
+of the whole area, it takes that entire side: a column of the full height, or a
+row of the full width, beside all the other panes. So you can have two
 sessions side by side, a terminal and the explorer, or a grid of terminals. A
 terminal is never narrower than 20 columns, so a very small pane cuts it off.
 Clicking or typing in a pane gives it the keyboard (and the tab strip shows its

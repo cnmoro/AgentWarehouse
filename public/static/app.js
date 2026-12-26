@@ -2542,7 +2542,8 @@ stripEl.addEventListener('drop', (e) => {
 // terminal tabs (of any session), the file explorer and the desktop. Drag a
 // tab, a session from the sidebar, a pane's title bar, or the Files / Desktop
 // button over the area: the half of the pane under the pointer nearest to the
-// edge you approach takes it; the middle of a pane swaps.
+// edge you approach takes it; the middle of a pane swaps; the very edge of the
+// area splits all of it (a column of its full height, or a row of its width).
 //
 // The layout is a binary tree. A leaf shows one thing; a node splits its
 // area in two ('h': side by side, 'v': one above the other) at `frac`.
@@ -2555,6 +2556,7 @@ const dzHl = dropEl.querySelector('.dz-hl');
 const GAP = 5;         // the splitter's thickness
 const BAR = 24;        // the title bar of a terminal when there are several panes
 const MIN_FRAC = 0.12;
+const RIM = 48;        // how close to the area's edge a drop splits the whole area, not one pane
 
 let leafSeq = 0;
 const newLeaf = (kind, tabId = null) => ({ type: 'leaf', kind, tabId, n: ++leafSeq });
@@ -2843,13 +2845,29 @@ function splitLeaf(target, content, side) {
   const first = side === 'left' || side === 'top';
   const node = { type: 'node', dir: horizontal ? 'h' : 'v', frac: 0.5, a: first ? content : target, b: first ? target : content };
   replaceNode(target, node);
+  return node;
 }
 
-// Dropped on a pane: `target` the pane, `where` an edge or 'center'.
+// How many panes are next to each other in that direction ('h': columns, 'v': rows), leaving `skip` out.
+function across(n, dir, skip) {
+  if (n === skip) return 0;
+  if (n.type === 'leaf') return 1;
+  const a = across(n.a, dir, skip), b = across(n.b, dir, skip);
+  return n.dir === dir ? a + b : Math.max(a, b);
+}
+// The part of the whole area a new pane along one of its sides takes: the same as each column (or row) there.
+const edgeShare = (side, skip) => Math.max(MIN_FRAC, 1 / (across(layout.root, side === 'left' || side === 'right' ? 'h' : 'v', skip) + 1));
+// `content` along a whole side of the area, beside everything else.
+function splitRoot(content, side) {
+  const share = edgeShare(side);
+  const node = splitLeaf(layout.root, content, side);
+  node.frac = side === 'left' || side === 'top' ? share : 1 - share;
+}
+
+// Dropped on a pane: `target` the pane, `where` an edge or 'center'. With `edge`,
+// dropped on a side of the whole area instead (`where`), and `target` is not used.
 // `drag` is { kind: 'tab', id } or { kind: 'files' | 'vnc' | 'teams' }.
-function dropOn(target, where, drag) {
-  const wasFocus = layout.focus;
-  void wasFocus;
+function dropOn(target, where, drag, edge = false) {
   if (drag.kind === 'tab') {
     const id = drag.id;
     const there = leafOfTab(id);
@@ -2860,7 +2878,9 @@ function dropOn(target, where, drag) {
       else return;
       layout.focus = target;
     } else {
-      if (target.tabId === id) {
+      if (edge) {
+        if (there) removeLeaf(there);
+      } else if (target.tabId === id) {
         // Its own pane: the pane keeps another tab of the session.
         const gid = sessionOf(id);
         const shown = new Set(shownTabs());
@@ -2871,7 +2891,7 @@ function dropOn(target, where, drag) {
         if (!removeLeaf(there)) return;
       }
       const N = newLeaf('tab', id);
-      splitLeaf(target, N, where);
+      if (edge) splitRoot(N, where); else splitLeaf(target, N, where);
       layout.focus = N;
     }
     state.active = id;
@@ -2881,7 +2901,7 @@ function dropOn(target, where, drag) {
   } else {
     const kind = drag.kind;
     const there = leafOfKind(kind);
-    if (there === target) return;
+    if (!edge && there === target) return;
     if (there) removeLeaf(there, { closePanelToo: false });
     if (where === 'center') {
       // Only a terminal pane can give way, and one terminal must remain.
@@ -2891,7 +2911,7 @@ function dropOn(target, where, drag) {
       layout.focus = target;
     } else {
       const N = newLeaf(kind);
-      splitLeaf(target, N, where);
+      if (edge) splitRoot(N, where); else splitLeaf(target, N, where);
       layout.focus = N;
     }
     for (const other of PANELS) if (other !== kind) closePanel(other);
@@ -2942,6 +2962,14 @@ function dropTarget(e) {
   const leaves = leavesOf();
   const leaf = leaves.find((l) => x >= l._r.x && x < l._r.x + l._r.w + GAP && y >= l._r.y && y < l._r.y + l._r.h + GAP) || leaves[0];
   const b = leaf._r;
+  // The outer rim of the whole area, once it is split: a new pane along that entire side.
+  if (leaves.length > 1) {
+    const dist = { left: x, right: r.width - x, top: y, bottom: r.height - y };
+    // No more than a part of the pane there, so that its own edge can still be reached.
+    const rim = (k) => Math.min(RIM, 0.12 * (k === 'left' || k === 'right' ? b.w : b.h));
+    const near = Object.keys(dist).filter((k) => dist[k] < rim(k)).sort((p, q) => dist[p] / rim(p) - dist[q] / rim(q))[0];
+    if (near) return { leaf, where: near, edge: true };
+  }
   const nx = (x - b.x) / b.w, ny = (y - b.y) / b.h;
   const d = { left: nx, right: 1 - nx, top: ny, bottom: 1 - ny };
   const side = Object.keys(d).reduce((a, k) => (d[k] < d[a] ? k : a));
@@ -2949,12 +2977,15 @@ function dropTarget(e) {
   return { leaf, where: center ? 'center' : side };
 }
 function showHighlight(t) {
-  const b = t.leaf._r;
+  // On a side of the whole area: that share of all of it. What is dragged leaves its place first.
+  const b = t.edge ? { x: 0, y: 0, w: dropEl.clientWidth, h: dropEl.clientHeight } : t.leaf._r;
+  const moved = t.edge && (drag.kind === 'tab' ? leafOfTab(drag.id) : leafOfKind(drag.kind));
+  const part = t.edge ? edgeShare(t.where, moved) : 0.5;
   let r = { x: b.x, y: b.y, w: b.w, h: b.h };
-  if (t.where === 'left') r.w = b.w / 2;
-  else if (t.where === 'right') { r.x = b.x + b.w / 2; r.w = b.w / 2; }
-  else if (t.where === 'top') r.h = b.h / 2;
-  else if (t.where === 'bottom') { r.y = b.y + b.h / 2; r.h = b.h / 2; }
+  if (t.where === 'left') r.w = b.w * part;
+  else if (t.where === 'right') { r.x = b.x + b.w * (1 - part); r.w = b.w * part; }
+  else if (t.where === 'top') r.h = b.h * part;
+  else if (t.where === 'bottom') { r.y = b.y + b.h * (1 - part); r.h = b.h * part; }
   Object.assign(dzHl.style, { left: `${r.x + 4}px`, top: `${r.y + 4}px`, width: `${r.w - 8}px`, height: `${r.h - 8}px` });
 }
 dropEl.addEventListener('dragover', (e) => {
@@ -2970,7 +3001,7 @@ dropEl.addEventListener('drop', (e) => {
   const d = drag;
   const t = d ? dropTarget(e) : null;
   endDock();
-  if (d && t) dropOn(t.leaf, t.where, d);
+  if (d && t) dropOn(t.leaf, t.where, d, t.edge);
 });
 // dragend never arrives when the dragged element was rebuilt meanwhile (a session
 // dropped in the sidebar re-renders the list), so every other way a drag ends
