@@ -30,7 +30,7 @@ The manual steps in [Setup](#setup) below are the same work, for reading or for 
 <table>
 <tr>
 <td width="50%"><a href="docs/images/sessions.png"><img src="docs/images/sessions.png" alt="Sessions in the sidebar"></a><br><b>Sessions.</b> Every terminal is a named session in the sidebar, with a yellow dot when its screen changed since you last looked. They keep running when you close the page.</td>
-<td width="50%"><a href="docs/images/split-screen.png"><img src="docs/images/split-screen.png" alt="Four terminals in a 2x2 grid"></a><br><b>Split screen.</b> Drag sessions onto the edges of the main area to show up to four at once, and drag the lines between them to resize.</td>
+<td width="50%"><a href="docs/images/split-screen.png"><img src="docs/images/split-screen.png" alt="Four terminals in a 2x2 grid"></a><br><b>Split screen.</b> Drag sessions onto the edges of the main area to show several at once, and drag the lines between them to resize.</td>
 </tr>
 <tr>
 <td><a href="docs/images/files-thumbnails.png"><img src="docs/images/files-thumbnails.png" alt="File explorer with thumbnails"></a><br><b>Files.</b> An explorer for the machine's own disk with details, list and thumbnail views, previews, uploads, drag and drop, cut/copy/paste.</td>
@@ -205,11 +205,12 @@ secrets.
 
 ### Split screen
 
-The area under the tab strip holds up to four panes, a 2x2 grid at most. Drag a
+The area under the tab strip can be split into as many panes as you like. Drag a
 tab, a session from the sidebar, a pane's title bar, or the Files / Desktop
 button over it: the half of the pane under the pointer, nearest the edge you
 approach, takes it; the middle of a pane swaps the two. So you can have two
-sessions side by side, a terminal and the explorer, or four terminals.
+sessions side by side, a terminal and the explorer, or a grid of terminals. A
+terminal is never narrower than 20 columns, so a very small pane cuts it off.
 Clicking or typing in a pane gives it the keyboard (and the tab strip shows its
 session); choosing a session or tab replaces what that pane shows. Drag the lines
 between panes to resize (double-click: halves); the ✕ on a pane's title bar closes

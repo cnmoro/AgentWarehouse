@@ -2538,7 +2538,7 @@ stripEl.addEventListener('drop', (e) => {
 
 // ------------------------------------------------------------------ split panes
 //
-// The area under the tab strip holds up to four panes (a 2x2 grid at most):
+// The area under the tab strip is split into any number of panes:
 // terminal tabs (of any session), the file explorer and the desktop. Drag a
 // tab, a session from the sidebar, a pane's title bar, or the Files / Desktop
 // button over the area: the half of the pane under the pointer nearest to the
@@ -2555,7 +2555,6 @@ const dzHl = dropEl.querySelector('.dz-hl');
 const GAP = 5;         // the splitter's thickness
 const BAR = 24;        // the title bar of a terminal when there are several panes
 const MIN_FRAC = 0.12;
-const MAX_PANES = 4;
 
 let leafSeq = 0;
 const newLeaf = (kind, tabId = null) => ({ type: 'leaf', kind, tabId, n: ++leafSeq });
@@ -2605,7 +2604,7 @@ function inflate(p) {
 try {
   const saved = JSON.parse(winStorage('wt.layout') || 'null');
   const root = saved && inflate(saved.tree);
-  if (root && leavesOf(root).length <= MAX_PANES) {
+  if (root) {
     layout.root = root;
     layout.focus = leavesOf(root).find((l) => l.tabId === state.active) || leavesOf(root)[0];
   }
@@ -2871,7 +2870,6 @@ function dropOn(target, where, drag) {
       } else if (there) {
         if (!removeLeaf(there)) return;
       }
-      if (leavesOf().length >= MAX_PANES) return;
       const N = newLeaf('tab', id);
       splitLeaf(target, N, where);
       layout.focus = N;
@@ -2885,7 +2883,7 @@ function dropOn(target, where, drag) {
     const there = leafOfKind(kind);
     if (there === target) return;
     if (there) removeLeaf(there, { closePanelToo: false });
-    if (where === 'center' || leavesOf().length >= MAX_PANES) {
+    if (where === 'center') {
       // Only a terminal pane can give way, and one terminal must remain.
       if (target.kind !== 'tab' || tabLeaves().length < 2) return;
       target.kind = kind;
@@ -2948,10 +2946,7 @@ function dropTarget(e) {
   const d = { left: nx, right: 1 - nx, top: ny, bottom: 1 - ny };
   const side = Object.keys(d).reduce((a, k) => (d[k] < d[a] ? k : a));
   const center = leaves.length > 1 && d[side] > 0.28;
-  let where = center ? 'center' : side;
-  // Full: an edge can only swap.
-  if (where !== 'center' && leaves.length >= MAX_PANES && !(drag && drag.kind === 'tab' && leaf.tabId === drag.id)) where = 'center';
-  return { leaf, where };
+  return { leaf, where: center ? 'center' : side };
 }
 function showHighlight(t) {
   const b = t.leaf._r;
