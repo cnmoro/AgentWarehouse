@@ -858,6 +858,33 @@ function setWebgl(view, on) {
   }
 }
 
+// A GPU can drop what the renderer keeps its glyphs in (the machine slept, the browser stayed minimised for hours)
+// without a lost context or any other sign: text then comes out blank or garbled until the page is reloaded. So the
+// renderers are built anew on coming back. All go first: the glyph cache they share leaves with the last of them.
+function rebuildRenderers() {
+  const all = [...state.views.values()];
+  for (const v of all) if (v.webgl) { try { setWebgl(v, false); } catch { v.webgl = null; } }
+  for (const v of all) {
+    if (v.el.classList.contains('visible')) setWebgl(v, true);
+    v.term.refresh(0, v.term.rows - 1);
+  }
+  if (window.Desk) window.Desk.renderers();
+}
+const AWAY_MS = 30000; // away this long, or asleep, and the renderers are not trusted
+let awaySince = 0, beat = Date.now();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { awaySince = Date.now(); return; }
+  if (awaySince && Date.now() - awaySince >= AWAY_MS) rebuildRenderers();
+  awaySince = 0;
+  beat = Date.now();
+});
+// A sleeping machine or a locked screen need not hide the page: the clock jumping says it happened.
+setInterval(() => {
+  const now = Date.now();
+  if (!document.hidden && now - beat >= AWAY_MS) rebuildRenderers();
+  beat = now;
+}, 5000);
+
 // The server keeps terminals between 20x1 and 500x200; fit within the same
 // bounds so both sides always agree on the size (a narrower window clips).
 function fittedSize(v) {

@@ -1,13 +1,14 @@
 'use strict';
-/* global state, $, termsEl, mainEl, mobile, winStorage, relayout, barKey:writable, createView, attachView, showView, rememberSeen, fitActive, focusActive, activate, renderTabs, sessionOf, tabsOf, sessions, sessionLabel, closeTab, inlineRename, toast, send, layout, leavesOf, removeLeaf, applyLayout, placeTab, panelAvailable, histOpen */
+/* global setWebgl, state, $, termsEl, mainEl, mobile, winStorage, relayout, barKey:writable, createView, attachView, showView, rememberSeen, fitActive, focusActive, activate, renderTabs, sessionOf, tabsOf, sessions, sessionLabel, closeTab, inlineRename, toast, send, layout, leavesOf, removeLeaf, applyLayout, placeTab, panelAvailable, histOpen */
 
-// Window mode: the middle of the page as a desktop. Every session, Files, the
+// Window mode: the middle of the page as a desktop that goes on for ever. Every session, Files, the
 // remote Desktop, Teams and SSH open as floating windows that can be moved,
 // resized, stacked, rolled up, minimised and snapped the way Windows 11 does it
 // (edges and corners, the snap layouts at the top and on the maximise button,
 // snap assist, shared borders), with a taskbar below. The terminals and panels
 // are the same elements the split view uses, moved into the windows; turning
-// the mode off puts them back.
+// the mode off puts them back. The view moves over the desktop and zooms out of
+// it, and texts can be written on it to name blocks of windows.
 //
 // The windows belong to the browser window (winStorage), like the split panes.
 
@@ -15,7 +16,9 @@ window.Desk = (() => {
   const HEAD = 34;     // a window's title bar
   const EDGE = 14;     // how close to an edge of the area a dragged window snaps
   const CORNER = 100;  // and how close to a corner along that edge it takes a quarter
-  const GRIP = 80;     // of a floating window, what always stays on the area
+  const MIN_Z = 0.1;   // how far out the view zooms
+  const GAP = 8;       // between windows that align with each other, zoomed out
+  const GL_MAX = 12;   // terminals drawn by the GPU at once (browsers lose contexts past ~16)
   const MIN = { term: [260, 130], files: [420, 260], vnc: [320, 220], teams: [420, 300], ssh: [340, 260] };
   const SIZE = { term: [0.56, 0.66], files: [0.68, 0.76], vnc: [0.74, 0.8], teams: [0.68, 0.78], ssh: [0.5, 0.68] };
   const PANEL_NAMES = { files: 'Files', vnc: 'Desktop', teams: 'Teams', ssh: 'SSH' };
@@ -81,11 +84,19 @@ window.Desk = (() => {
     close: line('M5.500 5.500l9 9M14.500 5.500l-9 9', 1.4),
     arrange: line('M3 3.500h6v13H3zM11.500 3.500H17v5.500h-5.500zM11.500 11.500H17v5h-5.500z', 1.5),
     gauge: line('M3.500 14.500a6.500 6.500 0 1 1 13 0M10 14.500 13 9.500', 1.5),
+    out: line('M5 10h10', 1.6),
+    in: line('M5 10h10M10 5v10', 1.6),
+    fit: line('M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4M7 8h6v4H7z', 1.5),
+    text: line('M5 6V4.500h10V6M10 4.500v11M8 15.500h4', 1.6),
+    edit: line('M4 16l1-4L13.500 3.500l3 3L8 15zM12 5l3 3', 1.4),
+    trash: line('M4.500 6h11M8 6V4h4v2M6 6l.7 10h6.600L14 6', 1.4),
   };
   const icon = (name) => svg(BUTTON[name], 'currentColor');
+  const SIZES = [['S', 24], ['M', 40], ['L', 72], ['XL', 128]]; // a text's height, in the desktop's own pixels
+  const INKS = ['#e8eef7', '#8ab4f8', '#7fe0c3', '#f2c55c', '#f28b82', '#c3a6ff'];
 
   // ------------------------------------------------------------------ state
-  const S = { on: false, wins: [], geo: {}, z: 1, focus: null, apps: {}, seq: 0 };
+  const S = { on: false, wins: [], notes: [], picked: new Set(), geo: {}, z: 1, focus: null, apps: {}, seq: 0 };
   let usageBtn, desk, area, bar, barItems, preview, flyout, peek, assistEl, popup, menu, hint;
   const pendingPanels = new Map(); // kind -> saved window, for panels reopened after a reload
   const restoring = new Set();     // panels being reopened in their old place
@@ -125,26 +136,23 @@ window.Desk = (() => {
   // ------------------------------------------------------------------ geometry
   const size = () => ({ W: area.clientWidth, H: area.clientHeight });
 
+  // In the desktop's coordinates. A maximised or snapped window belongs to the "screen" whose top left is w.at: the
+  // part of the desktop that was in view when it was put there.
   function rectOf(w, W = area.clientWidth, H = area.clientHeight) {
     let r;
-    if (w.max) r = { x: 0, y: 0, w: W, h: H };
+    if (w.max) r = { x: w.at.x, y: w.at.y, w: W, h: H };
     else if (w.snap) {
       const s = w.snap;
       const x = Math.round(s.x * W), y = Math.round(s.y * H);
-      r = { x, y, w: Math.round((s.x + s.w) * W) - x, h: Math.round((s.y + s.h) * H) - y };
-    } else {
-      // What is kept is what was asked for: a smaller browser window clamps it, a larger one gives it back.
-      const width = clamp(w.w, Math.min(MIN[w.kind][0], W), W);
-      const height = clamp(w.h, Math.min(MIN[w.kind][1], H), H);
-      r = { x: clamp(w.x, GRIP - width, W - GRIP), y: clamp(w.y, 0, Math.max(0, H - HEAD)), w: width, h: height };
-    }
+      r = { x: w.at.x + x, y: w.at.y + y, w: Math.round((s.x + s.w) * W) - x, h: Math.round((s.y + s.h) * H) - y };
+    } else r = { x: w.x, y: w.y, w: Math.max(MIN[w.kind][0], w.w), h: Math.max(MIN[w.kind][1], w.h) };
     if (w.rolled) r = { ...r, h: HEAD };
     return r;
   }
 
   function paint(w, W, H) {
     const r = rectOf(w, W, H);
-    Object.assign(w.el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px`, zIndex: w.z });
+    Object.assign(w.el.style, { left: `${r.x - origin.x}px`, top: `${r.y - origin.y}px`, width: `${r.w}px`, height: `${r.h}px`, zIndex: w.z });
     w.el.hidden = w.min;
     w.el.classList.toggle('max', w.max);
     w.el.classList.toggle('snapped', !!w.snap);
@@ -172,6 +180,7 @@ window.Desk = (() => {
     if (S.focus === w && w.z === S.z) return;
     if (w.z !== S.z) w.z = ++S.z;
     S.focus = w;
+    if (w.culled) { w.culled = false; w.el.classList.remove('culled'); renderers(); }
     if (S.z > 5000) { // z-indexes are kept small
       S.z = 0;
       for (const x of byTop(S.wins).reverse()) { x.z = ++S.z; x.el.style.zIndex = x.z; }
@@ -186,7 +195,15 @@ window.Desk = (() => {
   // Forward, and its terminal in use (the keyboard goes there).
   function front(w) {
     raise(w);
-    if (w.kind === 'term' && !w.rolled && !w.min && exists(w)) activate(w.tabId);
+    if (w.kind === 'term' && !w.rolled && !w.min && exists(w)) use(w.tabId);
+  }
+
+  // A terminal taken by the desktop itself (a click in its window): the view stays where it is. One chosen outside
+  // (sidebar) is brought into view.
+  let quiet = false;
+  function use(id) {
+    quiet = true;
+    try { activate(id); } finally { quiet = false; }
   }
 
   // A short slide into the new place (not while dragging).
@@ -196,15 +213,489 @@ window.Desk = (() => {
     w.animTimer = setTimeout(() => w.el.classList.remove('anim'), 220);
   }
 
+  // ------------------------------------------------------------------ the canvas
+  // The desktop goes on for ever in every direction and the area is a lens on it. Windows and texts live in the
+  // desktop's own coordinates; `cam` is the point at the area's top left, and the zoom. At 100% and at rest the layer
+  // that holds them has no transform at all, so terminals and panels behave as anywhere else; zoomed out, or while the
+  // view moves, the layer is moved and scaled as one piece, with nothing laid out again. What is out of view is not
+  // rendered.
+  const cam = { x: 0, y: 0, z: 1 };
+  let origin = { x: 0, y: 0 }; // the desktop point at the layer's own 0,0
+  let goal = null;             // where a flight of the view is going
+  let world, grid, guides, marquee, panSheet, labelBar, zoomBtn, lostBtn, capsPill;
+  let flight = 0, settleTimer = null, panHeld = false;
+
+  const view = () => goal || cam;
+  const viewAt = () => ({ x: Math.round(view().x), y: Math.round(view().y) });
+  const sameScreen = (a, b) => Math.abs(a.x - b.x) < 2 && Math.abs(a.y - b.y) < 2;
+  const toWorld = (px, py) => ({ x: cam.x + px / cam.z, y: cam.y + py / cam.z });
+  const toScreen = (r) => ({ x: (r.x - cam.x) * cam.z, y: (r.y - cam.y) * cam.z, w: r.w * cam.z, h: r.h * cam.z });
+  const pointer = (e) => { const b = area.getBoundingClientRect(); return { px: e.clientX - b.left, py: e.clientY - b.top }; };
+  const isBackground = (t) => t === area || t === world || t === grid || t === hint || hint.contains(t);
+  const mod = (v, m) => ((v % m) + m) % m;
+
+  function inView(r, margin = 80) {
+    const { W, H } = size();
+    const s = toScreen(r);
+    return s.x < W + margin && s.x + s.w > -margin && s.y < H + margin && s.y + s.h > -margin;
+  }
+  // How much of it can be seen, of what could be.
+  function seenShare(r) {
+    const { W, H } = size();
+    const s = toScreen(r);
+    const ix = Math.max(0, Math.min(s.x + s.w, W) - Math.max(s.x, 0)), iy = Math.max(0, Math.min(s.y + s.h, H) - Math.max(s.y, 0));
+    return (ix * iy) / Math.max(1, Math.min(s.w, W) * Math.min(s.h, H));
+  }
+
+  // Windows out of view are skipped by the browser (and their terminals are not drawn); the one with the keyboard stays.
+  function cull() {
+    if (!S.on) return;
+    let changed = false, seen = false, any = false;
+    for (const w of S.wins) {
+      if (w.min) continue;
+      any = true;
+      const inside = inView(rectOf(w));
+      if (inside) seen = true;
+      const off = !inside && w !== S.focus;
+      if (off !== w.culled) { w.culled = off; w.el.classList.toggle('culled', off); changed = true; }
+    }
+    for (const n of S.notes) {
+      any = true;
+      const off = !inView({ x: n.x, y: n.y, w: n.el.offsetWidth || 400, h: n.el.offsetHeight || 80 }, 300);
+      if (!off) seen = true;
+      if (off !== n.el.classList.contains('culled')) n.el.classList.toggle('culled', off);
+    }
+    lostBtn.hidden = !any || seen;
+    if (changed) renderers();
+  }
+
+  function paintBadge(w) {
+    if (cam.z >= 0.6 || w.culled || w.min) return;
+    const r = rectOf(w);
+    // The same size on screen however far, but never wider than its window.
+    w.badge.style.transform = `translate(-50%, -50%) scale(${Math.min(1 / cam.z, r.w / Math.max(1, w.badge.offsetWidth + 24))})`;
+  }
+
+  function showCamera(moving = false) {
+    if (!S.on) return;
+    const rest = !moving && cam.z === 1;
+    if (rest) {
+      cam.x = Math.round(cam.x);
+      cam.y = Math.round(cam.y);
+      if (origin.x !== cam.x || origin.y !== cam.y) {
+        origin = { x: cam.x, y: cam.y };
+        for (const w of S.wins) { w.el.classList.remove('anim'); paint(w); }
+        for (const n of S.notes) paintNote(n);
+      }
+    }
+    world.style.transform = rest ? '' : `translate3d(${(origin.x - cam.x) * cam.z}px, ${(origin.y - cam.y) * cam.z}px, 0) scale(${cam.z})`;
+    world.classList.toggle('moving', moving);
+    world.classList.toggle('far', cam.z < 1);
+    world.classList.toggle('tiny', cam.z < 0.6);
+    let step = 28;
+    while (step * cam.z < 18) step *= 2;
+    const g = step * cam.z;
+    grid.style.backgroundSize = `${g}px ${g}px`;
+    grid.style.transform = `translate3d(${mod(120 - cam.x * cam.z, g)}px, ${mod(120 - cam.y * cam.z, g)}px, 0)`;
+    if (moving) { closeAssist(); hideFlyout(); hidePopup(); }
+    cull();
+    for (const w of S.wins) paintBadge(w);
+    for (const n of S.notes) scaleNote(n);
+    placeLabelBar();
+    zoomBtn.textContent = `${Math.round(cam.z * 100)}%`;
+  }
+
+  function settle(ms = 160) {
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => { showCamera(false); save(); }, ms);
+  }
+
+  function stopFlight() {
+    cancelAnimationFrame(flight);
+    goal = null;
+  }
+
+  function flyCamera(to, ms = 260) {
+    stopFlight();
+    to = { x: Math.round(to.x), y: Math.round(to.y), z: clamp(to.z, MIN_Z, 1) };
+    const from = { ...cam };
+    const arrive = () => { goal = null; Object.assign(cam, to); showCamera(false); save(); };
+    if (!ms || matchMedia('(prefers-reduced-motion: reduce)').matches) { arrive(); return; }
+    goal = to;
+    const { W, H } = size();
+    const t0 = performance.now();
+    const step = (t) => {
+      const k = clamp((t - t0) / ms, 0, 1), e = 1 - (1 - k) ** 3;
+      if (k >= 1) { arrive(); return; }
+      // The zoom by its ratio, the middle of the view in a straight line.
+      const z = from.z * (to.z / from.z) ** e;
+      const cx = from.x + W / 2 / from.z + (to.x + W / 2 / to.z - from.x - W / 2 / from.z) * e;
+      const cy = from.y + H / 2 / from.z + (to.y + H / 2 / to.z - from.y - H / 2 / from.z) * e;
+      Object.assign(cam, { x: cx - W / 2 / z, y: cy - H / 2 / z, z });
+      showCamera(true);
+      flight = requestAnimationFrame(step);
+    };
+    flight = requestAnimationFrame(step);
+  }
+
+  // Zoom around a point of the area (its middle unless given).
+  function zoomAt(z, px, py) {
+    z = clamp(z, MIN_Z, 1);
+    if (z > 0.97) z = 1;
+    const p = toWorld(px, py);
+    Object.assign(cam, { x: p.x - px / z, y: p.y - py / z, z });
+  }
+  function zoomTo(z) {
+    const { W, H } = size();
+    const v = view();
+    z = clamp(z, MIN_Z, 1);
+    if (z > 0.97) z = 1;
+    flyCamera({ x: v.x + W / v.z / 2 - W / z / 2, y: v.y + H / v.z / 2 - H / z / 2, z }, 180);
+  }
+
+  function frameOf(rects, pad = 60, max = 1) {
+    const { W, H } = size();
+    const x0 = Math.min(...rects.map((r) => r.x)), y0 = Math.min(...rects.map((r) => r.y));
+    const x1 = Math.max(...rects.map((r) => r.x + r.w)), y1 = Math.max(...rects.map((r) => r.y + r.h));
+    const z = clamp(Math.min(W / (x1 - x0 + 2 * pad), H / (y1 - y0 + 2 * pad)), MIN_Z, max);
+    return { x: (x0 + x1) / 2 - W / z / 2, y: (y0 + y1) / 2 - H / z / 2, z };
+  }
+  const noteRect = (n) => ({ x: n.x, y: n.y, w: n.el.offsetWidth || n.size * 6, h: n.el.offsetHeight || n.size * 1.4 });
+  const everything = () => [...S.wins.filter((w) => !w.min).map((w) => rectOf(w)), ...S.notes.map(noteRect)];
+  function fitAll() {
+    const rects = everything();
+    if (rects.length) flyCamera(frameOf(rects), 320);
+  }
+
+  // A text and the windows that stand together with it: whatever is within reach of it, or of one already taken.
+  function goToBlock(n) {
+    const REACH = 140;
+    const close = (a, b) => a.x < b.x + b.w + REACH && b.x < a.x + a.w + REACH && a.y < b.y + b.h + REACH && b.y < a.y + a.h + REACH;
+    const block = [noteRect(n)];
+    let rest = S.wins.filter((w) => !w.min).map((w) => rectOf(w));
+    for (let grew = true; grew;) {
+      const joined = rest.filter((r) => block.some((b) => close(r, b)));
+      grew = joined.length > 0;
+      block.push(...joined);
+      rest = rest.filter((r) => !joined.includes(r));
+    }
+    flyCamera(frameOf(block, 40), 320);
+  }
+
+  // The window at 100%: the screen it is arranged on, or in the middle of the view.
+  function workView(w) {
+    const { W, H } = size();
+    if (w.max || w.snap) return { x: w.at.x, y: w.at.y, z: 1 };
+    const r = rectOf(w);
+    return { x: r.w > W ? r.x - 16 : r.x + r.w / 2 - W / 2, y: r.h > H ? r.y - 16 : r.y + r.h / 2 - H / 2, z: 1 };
+  }
+  function flyTo(w) {
+    raise(w);
+    flyCamera(workView(w));
+  }
+  const workAt = (w) => flyCamera(workView(w), 0);
+
+  // Bring a chosen window into view; one that is already there stays put.
+  function reveal(w) {
+    if (!S.on || w.min) return;
+    const { W, H } = size();
+    if (!W || !H) return;
+    const v = view();
+    if (v.z < 1) { flyCamera(workView(w)); return; }
+    const r = rectOf(w);
+    const x = r.x - v.x, y = r.y - v.y;
+    const ix = Math.max(0, Math.min(x + r.w, W) - Math.max(x, 0)), iy = Math.max(0, Math.min(y + r.h, H) - Math.max(y, 0));
+    if (y > -8 && y < H - HEAD && ix * iy > 0.6 * Math.min(r.w, W) * Math.min(r.h, H)) return;
+    flyCamera(workView(w));
+  }
+
+  // ---- aligning with other windows, zoomed out
+  const others = (skip) => S.wins.filter((w) => !w.min && !w.culled && !skip.includes(w)).map((w) => rectOf(w));
+  function showGuides(x = null, y = null) {
+    guides[0].hidden = x === null;
+    guides[1].hidden = y === null;
+    if (x !== null) guides[0].style.left = `${(x - cam.x) * cam.z}px`;
+    if (y !== null) guides[1].style.top = `${(y - cam.y) * cam.z}px`;
+  }
+  // The nearest of the offsets that would put an edge on another's edge (or a gap away from it).
+  function nearest(edges, lines) {
+    let best = null;
+    for (const mine of edges) {
+      for (const [mineSide, line] of lines) {
+        if (mine.side !== mineSide) continue;
+        const d = line - mine.v;
+        if (Math.abs(d) <= 9 / cam.z && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, line };
+      }
+    }
+    return best;
+  }
+  const linesX = (rects) => rects.flatMap((o) => [['a', o.x], ['a', o.x + o.w + GAP], ['b', o.x + o.w], ['b', o.x - GAP]]);
+  const linesY = (rects) => rects.flatMap((o) => [['a', o.y], ['a', o.y + o.h + GAP], ['b', o.y + o.h], ['b', o.y - GAP]]);
+  function magnet(r, skip) {
+    const near = others(skip);
+    const bx = nearest([{ side: 'a', v: r.x }, { side: 'b', v: r.x + r.w }], linesX(near));
+    const by = nearest([{ side: 'a', v: r.y }, { side: 'b', v: r.y + r.h }], linesY(near));
+    showGuides(bx ? bx.line : null, by ? by.line : null);
+    return { x: r.x + (bx ? bx.d : 0), y: r.y + (by ? by.d : 0) };
+  }
+  // The edges being resized: x left, r right, y top, b bottom (null: not being dragged).
+  function magnetEdges(w, e) {
+    const near = others([w]);
+    const one = (v, side, lines) => (v === null ? null : nearest([{ side, v }], lines));
+    const x = one(e.x, 'a', linesX(near)), r = one(e.r, 'b', linesX(near)), y = one(e.y, 'a', linesY(near)), b = one(e.b, 'b', linesY(near));
+    showGuides(x ? x.line : r ? r.line : null, y ? y.line : b ? b.line : null);
+    const out = (v, hit) => (v === null ? null : v + (hit ? hit.d : 0));
+    return { x: out(e.x, x), r: out(e.r, r), y: out(e.y, y), b: out(e.b, b) };
+  }
+
+  // ---- moving the view, picking several, the wheel
+  function startPan(e, onClick) {
+    e.preventDefault();
+    stopFlight();
+    closeAssist();
+    hideMenu();
+    const sx = e.clientX, sy = e.clientY;
+    const from = { x: cam.x, y: cam.y };
+    let moved = false;
+    gesture(area, e, 'grabbing', (ev) => {
+      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 3) return;
+      moved = true;
+      cam.x = from.x - (ev.clientX - sx) / cam.z;
+      cam.y = from.y - (ev.clientY - sy) / cam.z;
+      showCamera(true);
+    }, () => {
+      showCamera(false); // it may have stopped a flight half way
+      if (moved) save();
+      else if (onClick) onClick();
+    });
+  }
+
+  function pick(items) {
+    if (!items.length && !S.picked.size) return;
+    S.picked = new Set(items);
+    for (const x of [...S.wins, ...S.notes]) x.el.classList.toggle('picked', S.picked.has(x));
+    placeLabelBar();
+  }
+
+  // Shift and drag on the background: a box; what it touches is picked and then moves as one.
+  function startMarquee(e) {
+    e.preventDefault();
+    const from = pointer(e);
+    gesture(area, e, 'crosshair', (ev) => {
+      const to = pointer(ev);
+      const box = { x: Math.min(from.px, to.px), y: Math.min(from.py, to.py), w: Math.abs(to.px - from.px), h: Math.abs(to.py - from.py) };
+      marquee.hidden = false;
+      Object.assign(marquee.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
+      const touches = (r) => { const s = toScreen(r); return s.x < box.x + box.w && s.x + s.w > box.x && s.y < box.y + box.h && s.y + s.h > box.y; };
+      pick([...S.wins.filter((w) => !w.min && touches(rectOf(w))), ...S.notes.filter((n) => touches(noteRect(n)))]);
+    }, () => { marquee.hidden = true; });
+  }
+
+  // What is picked keeps its arrangement: screens move along, so snapped windows stay snapped.
+  function startGroupMove(e, onClick) {
+    const sx = e.clientX, sy = e.clientY;
+    const items = [...S.picked].map((x) => ({ x, at: x.at ? { ...x.at } : null, px: x.x, py: x.y }));
+    let moved = false;
+    closeAssist();
+    hidePopup();
+    gesture(e.target, e, 'move', (ev) => {
+      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
+      moved = true;
+      const dx = Math.round((ev.clientX - sx) / cam.z), dy = Math.round((ev.clientY - sy) / cam.z);
+      for (const it of items) {
+        it.x.x = it.px + dx;
+        it.x.y = it.py + dy;
+        if (it.at) { it.x.at = { x: it.at.x + dx, y: it.at.y + dy }; it.x.el.classList.remove('anim'); paint(it.x); }
+        else paintNote(it.x);
+      }
+      placeLabelBar();
+    }, (ev, cancelled) => {
+      if (cancelled) for (const it of items) { it.x.x = it.px; it.x.y = it.py; if (it.at) it.x.at = it.at; else paintNote(it.x); }
+      if (!moved) { if (onClick) onClick(); return; }
+      commit({ focus: true });
+      showCamera(false);
+    });
+  }
+
+  function holdPan(on) {
+    if (panHeld === on) return;
+    panHeld = on;
+    panSheet.hidden = !on;
+  }
+  function showCaps(e) {
+    if (capsPill && e.getModifierState) capsPill.hidden = !e.getModifierState('CapsLock');
+  }
+
+  function bindCanvas() {
+    // Caps Lock held: a sheet over everything, and dragging moves the view.
+    panSheet.addEventListener('pointerdown', (e) => { if (e.button <= 1) startPan(e); });
+    window.addEventListener('keyup', (e) => {
+      if (S.on) showCaps(e);
+      if (e.code === 'CapsLock') holdPan(false);
+    }, true);
+    window.addEventListener('blur', () => holdPan(false));
+    // The background drags the view (Shift: picks); the middle button does too, and anywhere when zoomed out.
+    area.addEventListener('pointerdown', (e) => {
+      if (e.button === 1 && (isBackground(e.target) || cam.z < 1)) { e.preventDefault(); e.stopPropagation(); startPan(e); }
+    }, true);
+    area.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !isBackground(e.target)) return;
+      if (e.shiftKey) { startMarquee(e); return; }
+      // The keyboard leaves a text being written.
+      if (document.activeElement?.closest?.('.desk-label')) document.activeElement.blur();
+      startPan(e, () => pick([]));
+    });
+    area.addEventListener('dblclick', (e) => {
+      if (!isBackground(e.target)) return;
+      const { px, py } = pointer(e);
+      addNote(toWorld(px, py));
+    });
+    // Ctrl+wheel (and pinching) zooms; over the background, or zoomed out, the wheel moves the view.
+    area.addEventListener('wheel', (e) => {
+      const zooming = e.ctrlKey || e.metaKey || panHeld;
+      if (!zooming && !(cam.z < 1 || isBackground(e.target))) return;
+      if (!zooming && e.target.closest('.snapfly, .assist, .usage')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      stopFlight();
+      const unit = e.deltaMode === 1 ? 32 : 1;
+      if (zooming) {
+        const { px, py } = pointer(e);
+        zoomAt(cam.z * Math.exp(-clamp((e.deltaY || e.deltaX) * unit, -120, 120) * 0.0022), px, py);
+      } else {
+        cam.x += (e.shiftKey ? e.deltaY : e.deltaX) * unit / cam.z;
+        cam.y += (e.shiftKey ? 0 : e.deltaY) * unit / cam.z;
+      }
+      showCamera(true);
+      settle();
+    }, { passive: false, capture: true });
+  }
+
+  // ------------------------------------------------------------------ texts on the desktop
+  function paintNote(n) {
+    n.el.style.left = `${n.x - origin.x}px`;
+    n.el.style.top = `${n.y - origin.y}px`;
+    n.el.style.fontSize = `${n.size}px`;
+    n.el.style.color = INKS[n.ink % INKS.length];
+    scaleNote(n);
+  }
+  // Far away, a text keeps a readable size (it grows upwards, away from what it names).
+  function scaleNote(n) {
+    const k = 14 / (n.size * cam.z);
+    n.el.style.transform = k > 1 ? `scale(${k})` : '';
+  }
+
+  function createNote(x, y, text = '', size = 40, ink = 0) {
+    const n = { x, y, text, size, ink, el: el('div', 'desk-label') };
+    n.el.tabIndex = 0;
+    n.body = el('div', 'dl-text');
+    n.body.textContent = text;
+    n.el.append(n.body);
+    n.el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || n.body.isContentEditable) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!S.picked.has(n)) pick([n]);
+      n.el.focus({ preventScroll: true });
+      startGroupMove(e);
+    });
+    n.el.addEventListener('dblclick', (e) => { e.stopPropagation(); editNote(n); });
+    n.el.addEventListener('keydown', (e) => {
+      if (n.body.isContentEditable) {
+        // Writing: nothing of this reaches the shortcuts of the page.
+        e.stopPropagation();
+        if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); n.body.blur(); }
+      } else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeNote(n); }
+      else if (e.key === 'Enter') { e.preventDefault(); editNote(n); }
+    });
+    n.body.addEventListener('blur', () => {
+      if (!n.body.isContentEditable) return;
+      n.body.contentEditable = 'false';
+      n.text = n.body.innerText.replace(/\n+$/, '').trim().slice(0, 500);
+      if (!n.text) removeNote(n);
+      else { n.body.textContent = n.text; save(); cull(); renderBar(); placeLabelBar(); }
+    });
+    S.notes.push(n);
+    world.append(n.el);
+    paintNote(n);
+    return n;
+  }
+
+  function editNote(n) {
+    pick([n]);
+    n.body.contentEditable = 'plaintext-only';
+    n.body.focus({ preventScroll: true });
+    getSelection().selectAllChildren(n.body);
+  }
+
+  // At the given point of the desktop, or near the top of the view; sized to read well from where the view is.
+  function addNote(at = null) {
+    if (!S.on) return;
+    const { W } = size();
+    const want = 30 / cam.z;
+    const px = SIZES.reduce((a, [, v]) => (Math.abs(v - want) < Math.abs(a - want) ? v : a), SIZES[0][1]);
+    const p = at || toWorld(W / 2 - 100, 28);
+    const n = createNote(Math.round(p.x), Math.round(at ? p.y - px * 0.6 : p.y), '', px, 0);
+    hint.hidden = true;
+    editNote(n);
+  }
+
+  function removeNote(n) {
+    const i = S.notes.indexOf(n);
+    if (i < 0) return;
+    S.notes.splice(i, 1);
+    S.picked.delete(n);
+    n.el.remove();
+    placeLabelBar();
+    save();
+    cull();
+    barKey = null;
+    renderBar();
+  }
+
+  // The bar over the one picked text: size, ink, the block around it, edit, delete.
+  const oneNote = () => { const [n] = S.picked; return S.picked.size === 1 && n && n.body ? n : null; };
+  function buildLabelBar() {
+    labelBar = el('div', 'desk-labelbar');
+    labelBar.hidden = true;
+    const change = (f) => () => { const n = oneNote(); if (n) { f(n); paintNote(n); placeLabelBar(); save(); } };
+    for (const [name, px] of SIZES) labelBar.append(button('lb-size', name, `Text size ${name}`, change((n) => { n.size = px; })));
+    INKS.forEach((c, i) => {
+      const b = button('lb-ink', '', `Colour ${i + 1}`, change((n) => { n.ink = i; }));
+      b.style.background = c;
+      labelBar.append(b);
+    });
+    labelBar.append(
+      button('lb-act', icon('fit'), 'Show this block (the text and the windows around it)', () => { const n = oneNote(); if (n) goToBlock(n); }),
+      button('lb-act', icon('edit'), 'Edit the text (double-click)', () => { const n = oneNote(); if (n) editNote(n); }),
+      button('lb-act', icon('trash'), 'Delete the text (Delete)', () => { const n = oneNote(); if (n) removeNote(n); }),
+    );
+    // Pressing it must not take the keyboard from the text being written.
+    labelBar.addEventListener('pointerdown', (e) => e.preventDefault());
+  }
+  function placeLabelBar() {
+    const n = oneNote();
+    labelBar.hidden = !n || !S.on;
+    if (labelBar.hidden) return;
+    const { W, H } = size();
+    const r = n.el.getBoundingClientRect(), box = area.getBoundingClientRect();
+    const top = r.top - box.top - labelBar.offsetHeight - 8;
+    labelBar.style.left = `${clamp(r.left - box.left, 6, Math.max(6, W - labelBar.offsetWidth - 6))}px`;
+    labelBar.style.top = `${clamp(top < 6 ? r.bottom - box.top + 8 : top, 6, Math.max(6, H - labelBar.offsetHeight - 6))}px`;
+  }
+
   // ------------------------------------------------------------------ keeping it in step
   let saveTimer = null;
   function saveNow() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    const wins = S.wins.map((w) => ({ k: w.kind, t: w.tabId, g: w.gid, r: [w.x, w.y, w.w, w.h].map(Math.round), s: w.snap, m: w.max, n: w.min, u: w.rolled, z: w.z }));
+    const wins = S.wins.map(savedWin);
     for (const w of pendingPanels.values()) wins.push(w);
-    winStorage('wt.desk', JSON.stringify({ on: S.on || S.wanted === true, wins, geo: S.geo }));
+    const v = view();
+    const notes = S.notes.filter((n) => n.text).map((n) => ({ x: Math.round(n.x), y: Math.round(n.y), t: n.text, s: n.size, c: n.ink }));
+    winStorage('wt.desk', JSON.stringify({ on: S.on || S.wanted === true, wins, geo: S.geo, notes, cam: [v.x, v.y, v.z] }));
   }
+  const savedWin = (w) => ({ k: w.kind, t: w.tabId, g: w.gid, r: [w.x, w.y, w.w, w.h].map(Math.round), a: [w.at.x, w.at.y], s: w.snap, m: w.max, n: w.min, u: w.rolled, z: w.z });
   function save() { if (!saveTimer) saveTimer = setTimeout(saveNow, 200); }
 
   let fitTimer = null;
@@ -245,6 +736,28 @@ window.Desk = (() => {
       if (v.el.parentElement !== w.body) { v.el.style.cssText = ''; w.body.append(v.el); }
       if (!v.el.classList.contains('visible')) { showView(v); state.activity.delete(id); probe(w); }
     }
+    cull();
+    renderers();
+  }
+
+  // The GPU renderer only for what is in view, the front ones first; one that left the view keeps it a few seconds,
+  // so going back and forth costs nothing.
+  let glTimer = null;
+  function renderers() {
+    if (!S.on) return;
+    clearTimeout(glTimer);
+    const shown = termWins().filter((w) => !w.min && !w.rolled && exists(w));
+    const drawn = new Set(byTop(shown.filter((w) => !w.culled)).slice(0, GL_MAX));
+    const settle = () => {
+      for (const w of shown) {
+        const v = state.views.get(w.tabId);
+        if (v && !drawn.has(w)) setWebgl(v, false);
+      }
+    };
+    const loaded = [...state.views.values()].filter((v) => v.webgl).length;
+    const coming = [...drawn].filter((w) => !state.views.get(w.tabId)?.webgl).length;
+    if (loaded + coming > GL_MAX) settle(); else glTimer = setTimeout(settle, 4000);
+    for (const w of drawn) { const v = state.views.get(w.tabId); if (v && v.el.classList.contains('visible')) setWebgl(v, true); }
   }
 
   const shownTabs = () => S.wins.filter((w) => w.kind === 'term' && !w.min && !w.rolled && exists(w)).map((w) => w.tabId);
@@ -259,29 +772,33 @@ window.Desk = (() => {
 
   // After the window in front went away: the next one takes its place.
   function adopt({ keyboard = true } = {}) {
-    const next = topWin();
+    const next = topWin((w) => inView(rectOf(w), 0));
     S.focus = next;
     markFocus();
     const term = topWin((w) => w.kind === 'term' && !w.rolled && exists(w));
     if (next && next.kind === 'term' && !next.rolled && exists(next)) {
-      if (keyboard) activate(next.tabId); else setActive(next.tabId);
+      if (keyboard) use(next.tabId); else setActive(next.tabId);
     } else setActive(term ? term.tabId : null);
   }
 
   // ------------------------------------------------------------------ windows
+  // Where a window opens: in the view, or where it was if that is in view too.
   function defaultRect(kind, key) {
     const { W, H } = size();
+    const v = view();
     const old = S.geo[key];
-    if (Array.isArray(old)) return { x: old[0], y: old[1], w: old[2], h: old[3] };
-    const w = Math.round(clamp(W * SIZE[kind][0], Math.min(MIN[kind][0], W), W));
-    const h = Math.round(clamp(H * SIZE[kind][1], Math.min(MIN[kind][1], H), H));
+    const known = Array.isArray(old) ? { x: old[0], y: old[1], w: old[2], h: old[3] } : null;
+    if (known && known.x < v.x + W / v.z - 80 && known.x + known.w > v.x + 80 && known.y < v.y + H / v.z - HEAD && known.y > v.y - 8) return known;
+    const w = known ? known.w : Math.round(clamp(W * SIZE[kind][0], Math.min(MIN[kind][0], W), W));
+    const h = known ? known.h : Math.round(clamp(H * SIZE[kind][1], Math.min(MIN[kind][1], H), H));
     // Cascade: the first in the middle, the next ones a step down and right.
-    const step = 30 * (S.wins.filter((x) => !x.min && !x.snap && !x.max).length % 7);
-    return { x: clamp(Math.round((W - w) / 2) - 90 + step, 0, Math.max(0, W - w)), y: clamp(Math.round((H - h) / 2) - 60 + step, 0, Math.max(0, H - h)), w, h };
+    const step = 30 * (S.wins.filter((x) => !x.min && !x.snap && !x.max && inView(rectOf(x), 0)).length % 7);
+    const cx = v.x + W / v.z / 2, cy = v.y + H / v.z / 2;
+    return { x: Math.round(Math.max(cx - w / 2 - 90 + step, v.x)), y: Math.round(Math.max(cy - h / 2 - 60 + step, v.y)), w, h };
   }
 
-  function create(kind, { tabId = null, gid = null, rect = null, snap = null, max = false, min = false, rolled = false, z = null } = {}) {
-    const w = { id: ++S.seq, kind, tabId, gid, snap, max, min, rolled, headKey: '' };
+  function create(kind, { tabId = null, gid = null, rect = null, at = null, snap = null, max = false, min = false, rolled = false, z = null } = {}) {
+    const w = { id: ++S.seq, kind, tabId, gid, snap, max, min, rolled, headKey: '', culled: false, at: at || viewAt() };
     Object.assign(w, rect || defaultRect(kind, kind === 'term' ? gid : kind));
     w.z = z || ++S.z;
     S.z = Math.max(S.z, w.z);
@@ -300,7 +817,8 @@ window.Desk = (() => {
     btns.append(w.rollBtn, minBtn, w.maxBtn, closeBtn);
     head.append(w.iconEl, w.mid, btns);
     w.body = el('div', 'dw-body');
-    root.append(head, w.body);
+    w.badge = el('div', 'dw-badge'); // names the window when the view is far
+    root.append(head, w.body, w.badge);
     for (const dir of ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']) {
       const grip = el('i', `dw-rz ${dir}`);
       grip.addEventListener('pointerdown', (e) => startResize(w, e, dir));
@@ -312,8 +830,9 @@ window.Desk = (() => {
     // Any press inside brings it forward and gives it the keyboard.
     root.addEventListener('pointerdown', (e) => {
       if (e.target.closest('.dw-btns')) return;
+      if (!S.picked.has(w)) pick([]);
       raise(w);
-      if (w.kind === 'term' && !w.rolled && exists(w) && state.active !== w.tabId && !e.target.closest('.dw-chip')) activate(w.tabId);
+      if (w.kind === 'term' && !w.rolled && exists(w) && state.active !== w.tabId && !e.target.closest('.dw-chip')) use(w.tabId);
     }, true);
     head.addEventListener('pointerdown', (e) => {
       if (e.target.closest('button, input, .dw-chip')) return;
@@ -321,8 +840,11 @@ window.Desk = (() => {
     });
     head.addEventListener('dblclick', (e) => {
       if (e.target.closest('button, input, .dw-chip')) return;
-      toggleMax(w);
+      if (cam.z < 1) flyTo(w); else toggleMax(w);
     });
+    // Zoomed out, a sheet over the contents (CSS) takes the pointer: drag moves the window, double-click goes to it.
+    w.body.addEventListener('pointerdown', (e) => { if (cam.z < 1 && e.target === w.body) startMove(w, e); });
+    w.body.addEventListener('dblclick', (e) => { if (cam.z < 1 && e.target === w.body) flyTo(w); });
     head.addEventListener('wheel', (e) => {
       if (!e.deltaY || e.ctrlKey) return;
       e.preventDefault();
@@ -333,7 +855,7 @@ window.Desk = (() => {
     w.maxBtn.addEventListener('pointerleave', () => leaveFlyout());
 
     S.wins.push(w);
-    area.append(root);
+    world.append(root);
     root.classList.add('open');
     setTimeout(() => root.classList.remove('open'), 200);
     return w;
@@ -351,6 +873,7 @@ window.Desk = (() => {
     if (i < 0) return;
     remember(w);
     S.wins.splice(i, 1);
+    S.picked.delete(w);
     if (w.kind === 'term') {
       for (const child of [...w.body.children]) { child.classList.remove('visible'); termsEl.append(child); }
     }
@@ -387,13 +910,50 @@ window.Desk = (() => {
     w.rolled = false;
     front(w);
     commit({ focus: true });
+    reveal(w);
+  }
+
+  // The screen in view: one already arranged if the view is about on it (so a window snapped from a little to the side
+  // joins the others, not a second screen half over them), else the view as it is.
+  function screenHere() {
+    const { W, H } = size();
+    const v = viewAt();
+    let best = null;
+    for (const w of S.wins) {
+      if (w.min || !(w.snap || w.max)) continue;
+      const dx = Math.abs(w.at.x - v.x) / W, dy = Math.abs(w.at.y - v.y) / H;
+      if (dx < 0.2 && dy < 0.2 && (!best || dx + dy < best.d)) best = { at: w.at, d: dx + dy };
+    }
+    return best ? { ...best.at } : v;
+  }
+  // The same, with the view brought onto it.
+  function useScreen() {
+    const at = screenHere();
+    if (!sameScreen(at, viewAt())) flyCamera({ ...at, z: 1 });
+    return at;
+  }
+  // For a window about to be maximised or snapped.
+  function takeScreen(w) {
+    if (cam.z < 1 || goal) workAt(w);
+    w.at = useScreen();
+  }
+
+  // The place to float back to must be on that screen, or leaving the zone would throw the window far away.
+  function keepNear(w) {
+    const { W, H } = size();
+    const s = w.at;
+    if (w.x < s.x + W - 80 && w.x + w.w > s.x + 80 && w.y >= s.y - 8 && w.y < s.y + H - HEAD) return;
+    w.x = Math.round(s.x + Math.max(0, (W - w.w) / 2));
+    w.y = Math.round(s.y + Math.max(0, (H - w.h) / 2));
   }
 
   function toggleMax(w) {
     animate(w);
+    if (!w.max) takeScreen(w);
     w.max = !w.max;
     w.min = false;
     w.rolled = false;
+    if (!w.max && !w.snap) keepNear(w);
     front(w);
     commit({ focus: true });
   }
@@ -409,8 +969,10 @@ window.Desk = (() => {
   }
 
   // Into a zone, or maximised.
-  function snapTo(w, target, { assist = true } = {}) {
+  function snapTo(w, target, { assist = true, at = null } = {}) {
     animate(w);
+    if (at) w.at = { ...at }; else takeScreen(w);
+    keepNear(w);
     w.min = false;
     w.rolled = false;
     if (target.max) { w.max = true; w.snap = null; }
@@ -422,6 +984,7 @@ window.Desk = (() => {
 
   function unsnap(w) {
     animate(w);
+    keepNear(w);
     w.max = false;
     w.snap = null;
     w.rolled = false;
@@ -443,6 +1006,7 @@ window.Desk = (() => {
     w.rolled = false;
     raise(w);
     closeAssist();
+    if (!quiet) reveal(w);
   }
 
   // The server's list changed: windows of closed terminals go (or show another tab of their session).
@@ -472,7 +1036,7 @@ window.Desk = (() => {
       pendingPanels.delete(kind);
       // Where it was when last on the desktop; opened again by hand, it comes forward and shows.
       w = old
-        ? create(kind, { rect: { x: old.r[0], y: old.r[1], w: old.r[2], h: old.r[3] }, snap: old.s, max: old.m, min: inPlace && old.n, rolled: inPlace && old.u, z: inPlace ? old.z : null })
+        ? create(kind, { rect: { x: old.r[0], y: old.r[1], w: old.r[2], h: old.r[3] }, at: atOf(old), snap: old.s, max: old.m, min: inPlace && old.n, rolled: inPlace && old.u, z: inPlace ? old.z : null })
         : create(kind);
     }
     if (node.parentElement !== w.body) {
@@ -484,6 +1048,7 @@ window.Desk = (() => {
       w.min = false;
       w.rolled = false;
       raise(w);
+      reveal(w);
     }
     commit();
   }
@@ -551,6 +1116,7 @@ window.Desk = (() => {
   // ------------------------------------------------------------------ dragging a window
   // Where a drag at (px, py), in the area's coordinates, would put a window.
   function snapAt(px, py) {
+    if (cam.z < 1) return null; // zoomed out, windows align with each other instead
     const { W, H } = size();
     const hit = flyoutHit(px, py);
     if (hit !== undefined) return hit;
@@ -566,9 +1132,11 @@ window.Desk = (() => {
     return null;
   }
 
-  function showPreview(target, from) {
+  // `at`: the screen the zone is of, when it may not be exactly the one in view.
+  function showPreview(target, from, at = null) {
     if (!target) { preview.classList.remove('on'); return; }
     const { W, H } = size();
+    const dx = at ? at.x - cam.x : 0, dy = at ? at.y - cam.y : 0;
     const z = target.zone;
     if (!preview.classList.contains('on') && from) {
       // It grows out of the window being dragged.
@@ -577,7 +1145,7 @@ window.Desk = (() => {
       void preview.offsetWidth;
       preview.classList.remove('still');
     }
-    Object.assign(preview.style, { left: `${z.x * W + 6}px`, top: `${z.y * H + 6}px`, width: `${z.w * W - 12}px`, height: `${z.h * H - 12}px` });
+    Object.assign(preview.style, { left: `${z.x * W + 6 + dx}px`, top: `${z.y * H + 6 + dy}px`, width: `${z.w * W - 12}px`, height: `${z.h * H - 12}px` });
     preview.classList.add('on');
   }
 
@@ -622,51 +1190,76 @@ window.Desk = (() => {
   function startMove(w, e, { grab = null } = {}) {
     if (e.button !== 0) return;
     e.preventDefault();
+    if (S.picked.has(w) && S.picked.size > 1) { startGroupMove(e, () => { if (w.kind === 'term' && !w.rolled) focusActive(); }); return; }
     closeAssist();
     hideFlyout();
     hidePopup();
-    const box = area.getBoundingClientRect();
-    const start = { x: e.clientX, y: e.clientY };
-    let base = null, target = null, offset = grab, origin = null;
-    const before = { x: w.x, y: w.y, snap: w.snap, max: w.max };
+    const start = pointer(e);
+    const from = toWorld(start.px, start.py);
+    let base = null, target = null, offset = grab, origin0 = null, last = null, pan = 0;
+    const before = { x: w.x, y: w.y, snap: w.snap, max: w.max, at: w.at };
 
-    gesture(w.head, e, 'default', (ev) => {
-      const px = ev.clientX - box.left, py = ev.clientY - box.top;
+    const move = (ev) => {
+      last = ev;
+      const { px, py } = pointer(ev);
       const { W, H } = size();
+      const p = toWorld(px, py);
       if (!base) {
-        if (!grab && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 4) return;
+        if (!grab && Math.hypot(px - start.px, py - start.py) < 4) return;
         // Dragged out of a zone or out of maximised: back to its own size, under the pointer.
         const cur = rectOf(w);
-        const relX = clamp((start.x - box.left - cur.x) / cur.w, 0, 1);
-        const relY = clamp(start.y - box.top - cur.y, 4, HEAD - 4);
+        const relX = clamp((from.x - cur.x) / cur.w, 0, 1);
+        const relY = clamp(from.y - cur.y, 4, HEAD - 4);
         if (w.max || w.snap) {
           w.max = false;
           w.snap = null;
-          const own = rectOf(w);
-          offset = offset || { x: relX * own.w, y: relY };
-          w.x = px - offset.x;
-          w.y = py - offset.y;
+          offset = offset || { x: relX * rectOf(w).w, y: relY };
+          w.x = p.x - offset.x;
+          w.y = p.y - offset.y;
           paint(w, W, H);
         }
         const now = rectOf(w);
-        offset = offset || { x: start.x - box.left - now.x, y: start.y - box.top - now.y };
+        offset = offset || { x: from.x - now.x, y: from.y - now.y };
         base = now;
         w.el.classList.add('moving');
         w.el.classList.remove('anim');
         raise(w);
-        peek.classList.add('on');
+        if (cam.z === 1) peek.classList.add('on');
       }
-      origin = { x: px - offset.x, y: clamp(py - offset.y, 0, Math.max(0, H - HEAD)) };
-      w.el.style.transform = `translate3d(${origin.x - base.x}px, ${origin.y - base.y}px, 0)`;
-      dragFlyout(px, py);
+      origin0 = { x: p.x - offset.x, y: p.y - offset.y };
+      if (cam.z === 1) origin0.y = clamp(origin0.y, cam.y, cam.y + Math.max(0, H - HEAD)); // the title bar stays in reach
+      else origin0 = magnet({ ...base, ...origin0 }, [w]);
+      w.el.style.transform = `translate3d(${origin0.x - base.x}px, ${origin0.y - base.y}px, 0)`;
+      if (cam.z === 1) dragFlyout(px, py);
       target = snapAt(px, py);
-      showPreview(target, { x: origin.x, y: origin.y, w: base.w, h: base.h });
-    }, (ev, cancelled) => {
+      const s = toScreen({ ...base, ...origin0 });
+      showPreview(target, s, target ? screenHere() : null);
+    };
+    // Zoomed out, a window taken to an edge of the view carries the view along.
+    const autopan = () => {
+      pan = requestAnimationFrame(autopan);
+      if (!base || !last || cam.z === 1) return;
+      const { px, py } = pointer(last);
+      const { W, H } = size();
+      const push = (v, max) => (v < 36 ? v - 36 : v > max - 36 ? v - (max - 36) : 0);
+      const dx = clamp(push(px, W), -40, 40), dy = clamp(push(py, H), -40, 40);
+      if (!dx && !dy) return;
+      cam.x += dx / 2 / cam.z;
+      cam.y += dy / 2 / cam.z;
+      showCamera(true);
+      move(last);
+    };
+    pan = requestAnimationFrame(autopan);
+
+    gesture(e.currentTarget && e.currentTarget.setPointerCapture ? e.currentTarget : w.head, e, 'default', move, (ev, cancelled) => {
+      cancelAnimationFrame(pan);
       w.el.classList.remove('moving');
       w.el.style.transform = '';
       peek.classList.remove('on');
       showPreview(null);
+      showGuides();
       hideFlyout();
+      showCamera(false);
       if (!base) { // a click on the title bar
         if (w.kind === 'term' && !w.rolled) focusActive();
         return;
@@ -683,8 +1276,8 @@ window.Desk = (() => {
         snapTo(w, target);
         return;
       }
-      w.x = origin.x;
-      w.y = origin.y;
+      w.x = origin0.x;
+      w.y = origin0.y;
       commit({ focus: true });
     });
   }
@@ -696,22 +1289,21 @@ window.Desk = (() => {
     e.stopPropagation();
     closeAssist();
     raise(w);
-    const box = area.getBoundingClientRect();
     const { W, H } = size();
     const start = rectOf(w);
     const sx = e.clientX, sy = e.clientY;
     const west = dir.includes('w'), east = dir.includes('e'), north = dir.includes('n'), south = dir.includes('s');
     const snapped = w.snap ? { ...w.snap } : null;
-    // Windows snapped along the same border move it together (Windows 11's snap groups).
+    // Windows snapped along the same border of the same screen move it together (Windows 11's snap groups).
     const group = (axis, at) => {
       const pos = axis === 'x' ? ['x', 'w'] : ['y', 'h'];
-      return S.wins.filter((x) => x.snap && !x.min && (near(x.snap[pos[0]], at) || near(x.snap[pos[0]] + x.snap[pos[1]], at)))
+      return S.wins.filter((x) => x.snap && !x.min && sameScreen(x.at, w.at) && (near(x.snap[pos[0]], at) || near(x.snap[pos[0]] + x.snap[pos[1]], at)))
         .map((x) => ({ w: x, s: { ...x.snap }, after: near(x.snap[pos[0]], at) }));
     };
     const vline = snapped && (west || east) ? (east ? snapped.x + snapped.w : snapped.x) : null;
     const hline = snapped && (north || south) ? (south ? snapped.y + snapped.h : snapped.y) : null;
     const inner = (v) => v !== null && v > 0.001 && v < 0.999;
-    // A border inside the area moves with the zone (and its neighbours); one along the area's edge leaves the zone
+    // A border inside the screen moves with the zone (and its neighbours); one along the screen's edge leaves the zone
     // and the window floats.
     const floats = snapped && ((vline !== null && !inner(vline)) || (hline !== null && !inner(hline)));
     const vgroup = !floats && inner(vline) ? group('x', vline) : [];
@@ -742,7 +1334,7 @@ window.Desk = (() => {
 
     gesture(e.target, e, getComputedStyle(e.target).cursor, (ev) => {
       last = ev;
-      const dx = ev.clientX - sx, dy = ev.clientY - sy;
+      const dx = (ev.clientX - sx) / cam.z, dy = (ev.clientY - sy) / cam.z;
       if (joint) {
         for (const m of [...vgroup, ...hgroup]) if (!m.copied) { m.w.snap = { ...m.s }; m.copied = true; }
         if (vgroup.length) moveLine(vgroup, vline + dx / W, 'x');
@@ -752,20 +1344,30 @@ window.Desk = (() => {
       const [minW, minH] = MIN[w.kind];
       let { x, y } = start;
       let width = start.w, height = w.rolled ? w.h : start.h;
-      if (east) width = clamp(start.w + dx, minW, W - start.x);
-      if (west) { width = clamp(start.w - dx, minW, start.x + start.w); x = start.x + start.w - width; }
-      if (south && !w.rolled) height = clamp(start.h + dy, minH, H - start.y);
-      if (north && !w.rolled) { height = clamp(start.h - dy, minH, start.y + start.h); y = start.y + start.h - height; }
+      // The edges being dragged, aligned with other windows when the view is far.
+      const edge = cam.z < 1 ? magnetEdges(w, { x: west ? start.x + dx : null, r: east ? start.x + start.w + dx : null, y: north ? start.y + dy : null, b: south ? start.y + start.h + dy : null }) : null;
+      const mx = edge && edge.x !== null ? edge.x - start.x : edge && edge.r !== null ? edge.r - start.x - start.w : dx;
+      const my = edge && edge.y !== null ? edge.y - start.y : edge && edge.b !== null ? edge.b - start.y - start.h : dy;
+      if (east) width = Math.max(minW, start.w + mx);
+      if (west) { width = Math.max(minW, start.w - mx); x = start.x + start.w - width; }
+      if (south && !w.rolled) height = Math.max(minH, start.h + my);
+      if (north && !w.rolled) { height = Math.max(minH, start.h - my); y = start.y + start.h - height; }
       Object.assign(w, { x, y, w: width, h: height });
       paint(w, W, H);
-      // Dragged up to the top or down to the bottom: the full height on release.
-      const py = ev.clientY - box.top;
-      const full = !w.rolled && ((north && py <= 4) || (south && py >= H - 4));
-      showPreview(full ? { zone: zone(x / W, 0, width / W, 1) } : null, { x, y, w: width, h: height });
+      // Dragged up to the top or down to the bottom of the view (at 100%): the full height on release.
+      const { py } = pointer(ev);
+      const full = cam.z === 1 && !w.rolled && ((north && py <= 4) || (south && py >= H - 4));
+      const s = toScreen({ x, y, w: width, h: height });
+      showPreview(full ? { zone: zone(s.x / W, 0, s.w / W, 1) } : null, s);
     }, () => {
       const full = preview.classList.contains('on');
       showPreview(null);
-      if (full && last) { animate(w); w.snap = zone(w.x / W, 0, w.w / W, 1); }
+      showGuides();
+      if (full && last) {
+        animate(w);
+        w.at = viewAt();
+        w.snap = zone((w.x - w.at.x) / W, 0, w.w / W, 1);
+      }
       commit({ focus: true, delay: 30 });
     });
   }
@@ -840,7 +1442,7 @@ window.Desk = (() => {
   // Hovering the maximise button.
   function armFlyout(w) {
     clearTimeout(flyTimer);
-    if (flyOwner === w) return;
+    if (flyOwner === w || cam.z < 1) return;
     flyTimer = setTimeout(() => {
       if (document.body.classList.contains('desk-busy')) return;
       flyOwner = w;
@@ -859,8 +1461,11 @@ window.Desk = (() => {
   function showAssist(w, li, zi) {
     closeAssist();
     const zones = LAYOUTS[li];
-    const free = zones.map((z, i) => i).filter((i) => i !== zi && !S.wins.some((x) => x !== w && !x.min && x.snap && sameZone(x.snap, zones[i])));
-    let others = byTop(S.wins.filter((x) => x !== w && !(x.snap && !x.min && zones.some((z) => sameZone(x.snap, z)))));
+    const screen = { ...w.at };
+    const here = (x) => x.snap && !x.min && sameScreen(x.at, screen);
+    const free = zones.map((z, i) => i).filter((i) => i !== zi && !S.wins.some((x) => x !== w && here(x) && sameZone(x.snap, zones[i])));
+    // Offered: loose windows and ones minimised; those arranged on another screen stay where they are.
+    let others = byTop(S.wins.filter((x) => x !== w && (x.min || !(x.snap || x.max) || (here(x) && !zones.some((z) => sameZone(x.snap, z))))));
     const next = () => {
       assistEl.textContent = '';
       if (!free.length || !others.length) { closeAssist(); return; }
@@ -875,7 +1480,7 @@ window.Desk = (() => {
             grid.append(card(other, () => {
               others = others.filter((x) => x !== other);
               free.shift();
-              snapTo(other, { zone: z }, { assist: false });
+              snapTo(other, { zone: z }, { assist: false, at: screen });
               next(); // the zones still free stay on offer
             }));
           }
@@ -932,7 +1537,7 @@ window.Desk = (() => {
     const dead = (w) => w.kind === 'term' && state.tabs.some((t) => t.id === w.tabId && !t.alive);
     const busy = (w) => w.kind === 'term' && tabsOf(w.gid).some((t) => state.activity.has(t.id));
     const key = list.map((w) => [w.id, titleOf(w), appOf(w), w.min, w === S.focus, busy(w), dead(w)].join(':')).join('|');
-    hint.hidden = S.wins.some((w) => !w.min);
+    hint.hidden = S.wins.some((w) => !w.min) || S.notes.length > 0;
     if (key === barKey) return;
     barKey = key;
     hidePopup();
@@ -946,7 +1551,7 @@ window.Desk = (() => {
       b.classList.toggle('dead', dead(w));
       b.setAttribute('aria-label', `${titleOf(w)}, ${APPS[appOf(w)][0]}${w.min ? ', minimised' : ''}`);
       b.append(el('span', 'dw-icon', APPS[appOf(w)][1]), Object.assign(el('span', 'tb-name'), { textContent: titleOf(w) }));
-      b.addEventListener('click', () => { hidePopup(); if (w === S.focus && !w.min) minimise(w); else restore(w); });
+      b.addEventListener('click', () => { hidePopup(); if (w === S.focus && !w.min && seenShare(rectOf(w)) > 0.3) minimise(w); else restore(w); });
       b.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
       b.addEventListener('auxclick', (e) => { if (e.button === 1) { e.preventDefault(); close(w); } });
       b.addEventListener('contextmenu', (e) => { e.preventDefault(); showMenu(w, e.clientX, e.clientY); });
@@ -1008,35 +1613,50 @@ window.Desk = (() => {
       ['Snap right', half(1)],
       ...(w.snap ? [['Float', () => unsnap(w)]] : []),
       null,
-      ...(w.kind === 'term' && exists(w) ? [['History', () => { activate(w.tabId); histOpen(); }]] : []),
+      ...(w.kind === 'term' && exists(w) ? [['History', () => { use(w.tabId); histOpen(); }]] : []),
       ['Close window', () => close(w)],
     ], x, y);
   }
 
-  // Every window on screen into a grid, front ones first.
+  // The windows in view (all of them if none is) into a grid on this screen, front ones first.
+  function arranging() {
+    const open = S.wins.filter((w) => !w.min && exists(w));
+    const seen = open.filter((w) => inView(rectOf(w), 0));
+    const list = byTop(seen.length ? seen : open);
+    if (cam.z < 1 || goal) {
+      const v = view(), { W, H } = size();
+      flyCamera({ x: v.x + W / v.z / 2 - W / 2, y: v.y + H / v.z / 2 - H / 2, z: 1 }, 0);
+    }
+    return list;
+  }
+
   function tile() {
-    const list = byTop(S.wins.filter((w) => !w.min && exists(w)));
+    const list = arranging();
     if (!list.length) return;
     const { W, H } = size();
     const cols = Math.ceil(Math.sqrt(list.length * (W / Math.max(1, H)) / 1.6)) || 1;
     const rows = Math.ceil(list.length / cols);
+    const at = useScreen();
     list.forEach((w, i) => {
       const row = Math.floor(i / cols);
       const inRow = row === rows - 1 ? list.length - row * cols : cols;
       animate(w);
       w.max = false;
       w.rolled = false;
+      w.at = { ...at };
       w.snap = zone((i - row * cols) / inRow, row / rows, 1 / inRow, 1 / rows);
+      keepNear(w);
     });
     commit({ focus: true });
   }
 
   function cascade() {
-    const list = byTop(S.wins.filter((w) => !w.min && exists(w))).reverse();
+    const list = arranging().reverse();
     const { W, H } = size();
+    const at = useScreen();
     list.forEach((w, i) => {
       animate(w);
-      Object.assign(w, { max: false, rolled: false, snap: null, x: 24 + 32 * (i % 8), y: 16 + 32 * (i % 8), w: Math.round(W * 0.6), h: Math.round(H * 0.66) });
+      Object.assign(w, { max: false, rolled: false, snap: null, at: { ...at }, x: at.x + 24 + 32 * (i % 8), y: at.y + 16 + 32 * (i % 8), w: Math.round(W * 0.6), h: Math.round(H * 0.66) });
     });
     commit({ focus: true });
   }
@@ -1078,7 +1698,7 @@ window.Desk = (() => {
   function dropExternal(d, px, py, target) {
     let w = null;
     if (d.kind === 'tab') {
-      activate(d.id);
+      use(d.id);
       w = winOfTab(d.id);
     } else {
       openPanel(d.kind);
@@ -1088,12 +1708,13 @@ window.Desk = (() => {
       w = w || winOfKind(d.kind);
       if (!w) return;
       if (target) { snapTo(w, target); return; }
-      const r = rectOf(w);
       w.max = false;
       w.snap = null;
+      const r = rectOf(w);
+      const p = toWorld(px, py);
       animate(w);
-      w.x = px - r.w / 2;
-      w.y = Math.max(0, py - HEAD / 2);
+      w.x = p.x - r.w / 2;
+      w.y = p.y - HEAD / 2;
       commit({ focus: true });
     }, 0);
   }
@@ -1108,6 +1729,7 @@ window.Desk = (() => {
     w.iconEl.innerHTML = APPS[app][1];
     w.iconEl.title = APPS[app][0];
     w.el.setAttribute('aria-label', titleOf(w));
+    w.badge.replaceChildren(el('span', 'dw-icon', APPS[app][1]), Object.assign(el('span'), { textContent: titleOf(w) }));
     w.mid.textContent = '';
     const session = w.kind === 'term' ? sessions().find((g) => g.id === w.gid) : null;
     const title = el('span', 'dw-title');
@@ -1133,7 +1755,7 @@ window.Desk = (() => {
       const other = winOfTab(t.id);
       if (other && other !== w) { restore(other); return; }
       w.tabId = t.id;
-      activate(t.id);
+      use(t.id);
       commit({ focus: true });
     };
     let dragged = false;
@@ -1166,12 +1788,13 @@ window.Desk = (() => {
       if (!rest.length) return;
       from.tabId = rest[0].id;
     }
-    const box = area.getBoundingClientRect();
     const r = rectOf(from);
-    const rect = { x: e.clientX - box.left - r.w / 4, y: e.clientY - box.top - HEAD / 2, w: from.snap || from.max ? from.w : r.w, h: from.snap || from.max ? from.h : r.h };
+    const { px, py } = pointer(e);
+    const p = toWorld(px, py);
+    const rect = { x: p.x - r.w / 4, y: p.y - HEAD / 2, w: from.snap || from.max ? from.w : r.w, h: from.snap || from.max ? from.h : r.h };
     const w = create('term', { tabId, gid: from.gid, rect });
     raise(w);
-    activate(tabId);
+    use(tabId);
     commit();
     const at = { button: 0, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, preventDefault() {} };
     startMove(w, at, { grab: { x: rect.w / 4, y: HEAD / 2 } });
@@ -1183,6 +1806,7 @@ window.Desk = (() => {
     if (!state.renaming) for (const w of S.wins) if (exists(w)) renderHead(w);
     renderBar();
     markFocus();
+    for (const w of S.wins) paintBadge(w);
   }
 
   // ------------------------------------------------------------------ what runs in each terminal (icons)
@@ -1254,15 +1878,18 @@ window.Desk = (() => {
     setTimeout(() => {
       for (const c of chosen) c.w = c.w || winOfKind(c.kind);
       const keep = chosen.map((c) => c.w).filter(Boolean);
-      for (const w of S.wins) if (!keep.includes(w)) w.min = true;
+      if (cam.z < 1 || goal) arranging();
+      const at = useScreen();
+      for (const w of S.wins) if (!keep.includes(w) && inView(rectOf(w), 0)) w.min = true;
       for (const { w, z } of chosen) {
         if (!w) continue;
         animate(w);
-        Object.assign(w, { min: false, max: false, rolled: false, snap: z });
+        Object.assign(w, { min: false, max: false, rolled: false, snap: z, at: { ...at } });
+        keepNear(w);
         raise(w);
       }
       const first = keep.find((w) => w.kind === 'term');
-      if (first) activate(first.tabId);
+      if (first) use(first.tabId);
       commit({ focus: true });
     }, 0);
   }
@@ -1298,10 +1925,20 @@ window.Desk = (() => {
       return;
     }
     if (!S.on) return;
+    if (e.code === 'CapsLock') { showCaps(e); holdPan(true); return; }
     if (e.key === 'Escape') {
+      if (panHeld) holdPan(false);
+      if (S.picked.size && !e.target.closest?.('.dw, .desk-label')) pick([]);
       if (!menu.hidden) { e.preventDefault(); e.stopPropagation(); hideMenu(); return; }
       if (!assistEl.hidden) { e.preventDefault(); e.stopPropagation(); closeAssist(); return; }
       if (flyOwner) { hideFlyout(); }
+    }
+    const zoomKey = chord && { Digit0: () => zoomTo(1), Digit9: fitAll, Equal: () => zoomTo(cam.z * 1.25), Minus: () => zoomTo(cam.z / 1.25), KeyT: () => addNote() }[e.code];
+    if (zoomKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      zoomKey();
+      return;
     }
     if (chord && e.key.startsWith('Arrow') && S.focus && !S.focus.min) {
       e.preventDefault();
@@ -1316,27 +1953,54 @@ window.Desk = (() => {
     desk = el('div', 'desk');
     desk.hidden = true;
     area = el('div', 'desk-area');
-    hint = el('div', 'desk-hint', '<p>Click a session in the sidebar to open it in a window.</p><p class="desk-keys">Drag a window to an edge, a corner or the top to snap it · Alt+Shift+arrows · Alt+Shift+D leaves window mode</p>');
+    hint = el('div', 'desk-hint', '<p>Click a session in the sidebar to open it in a window.</p><p class="desk-keys">Drag a window to an edge, a corner or the top to snap it · Alt+Shift+arrows · Alt+Shift+D leaves window mode</p><p class="desk-keys">Drag the background (or hold Caps Lock and drag) to move around · Ctrl+wheel zooms · double-click to write a text</p>');
     preview = el('div', 'desk-preview');
     flyout = el('div', 'snapfly');
     peek = el('div', 'desk-peek');
     assistEl = el('div', 'assist');
     assistEl.hidden = true;
-    area.append(hint, preview, peek, flyout, assistEl);
+    grid = el('div', 'desk-grid');
+    world = el('div', 'desk-world');
+    guides = [el('div', 'desk-guide v'), el('div', 'desk-guide h')];
+    marquee = el('div', 'desk-marquee');
+    panSheet = el('div', 'desk-pan');
+    lostBtn = button('desk-lost', `${icon('fit')}<span>Back to your windows</span>`, 'Show everything (Alt+Shift+9)', () => fitAll());
+    lostBtn.hidden = true;
+    for (const x of [marquee, panSheet, ...guides]) x.hidden = true;
+    buildLabelBar();
+    area.append(grid, hint, world, preview, peek, ...guides, marquee, labelBar, lostBtn, flyout, assistEl, panSheet);
     bar = el('div', 'taskbar');
     bar.setAttribute('role', 'toolbar');
     bar.setAttribute('aria-label', 'Taskbar');
     const arrange = button('tb-btn', icon('arrange'), 'Arrange windows', (e) => {
       const r = e.currentTarget.getBoundingClientRect();
-      openMenu([['Tile all windows', tile], ['Cascade', cascade], ['Show desktop', showDesktop], null, ['Leave window mode', toggle]], r.left, r.top - 170);
+      openMenu([['Tile windows', tile], ['Cascade', cascade], ['Show desktop', showDesktop], null, ['Leave window mode', toggle]], r.left, r.top - 170);
     });
+    const zooming = el('div', 'tb-zoom');
+    zoomBtn = button('tb-pct', '100%', 'Zoom, and the places with a text', (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      const places = S.notes.filter((n) => n.text).slice(0, 14).map((n) => [`Go to: ${n.text.split('\n')[0].slice(0, 32)}`, () => goToBlock(n)]);
+      const items = [['100%  (Alt+Shift+0)', () => zoomTo(1)], ['50%', () => zoomTo(0.5)], ['25%', () => zoomTo(0.25)], ['Show everything  (Alt+Shift+9)', fitAll], ...(places.length ? [null, ...places] : [])];
+      openMenu(items, r.left, r.top - 30 * items.length - 20);
+    });
+    capsPill = el('span', 'tb-caps', 'CAPS');
+    capsPill.title = 'Caps Lock is on';
+    capsPill.hidden = true;
+    zooming.append(
+      button('tb-btn', icon('out'), 'Zoom out (Alt+Shift+-, Ctrl+wheel)', () => zoomTo(cam.z / 1.25)),
+      zoomBtn,
+      button('tb-btn', icon('in'), 'Zoom in (Alt+Shift+=)', () => zoomTo(cam.z * 1.25)),
+      button('tb-btn', icon('fit'), 'Show everything (Alt+Shift+9)', () => fitAll()),
+      button('tb-btn', icon('text'), 'Write a text on the desktop (Alt+Shift+T, or double-click the background)', () => addNote()),
+      capsPill,
+    );
     barItems = el('div', 'tb-items');
     const show = button('tb-show', '', 'Show desktop (minimise all, or bring them back)', showDesktop);
     usageBtn = button('tb-btn tb-usage', icon('gauge'), 'Keep the usage panel above the windows', () => {
       winStorage('wt.desk.usage', usageOnTop() ? '0' : '1');
       seatUsage();
     });
-    bar.append(arrange, barItems, usageBtn, show);
+    bar.append(arrange, zooming, barItems, usageBtn, show);
     popup = el('div', 'tb-popup');
     popup.hidden = true;
     popup.addEventListener('pointerenter', () => clearTimeout(popTimer));
@@ -1356,10 +2020,13 @@ window.Desk = (() => {
       if (!assistEl.hidden && !assistEl.contains(e.target)) closeAssist();
     }, true);
     area.addEventListener('contextmenu', (e) => {
-      if (e.target !== area && e.target !== hint && !hint.contains(e.target)) return;
+      if (!isBackground(e.target)) return;
       e.preventDefault();
-      openMenu([['Tile all windows', tile], ['Cascade', cascade], ['Show desktop', showDesktop], null, ['Leave window mode', toggle]], e.clientX, e.clientY);
+      const { px, py } = pointer(e);
+      const p = toWorld(px, py);
+      openMenu([['Write a text here', () => addNote(p)], ['Show everything', fitAll], null, ['Tile windows', tile], ['Cascade', cascade], ['Show desktop', showDesktop], null, ['Leave window mode', toggle]], e.clientX, e.clientY);
     });
+    bindCanvas();
 
     // The sidebar's drags land here.
     const at = (e) => { const b = area.getBoundingClientRect(); return { px: e.clientX - b.left, py: e.clientY - b.top }; };
@@ -1368,9 +2035,10 @@ window.Desk = (() => {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
       const { px, py } = at(e);
-      dragFlyout(px, py);
+      if (cam.z === 1) dragFlyout(px, py);
       const t = snapAt(px, py);
-      showPreview(t || { zone: zone((px - 160) / area.clientWidth, Math.max(0, py - 17) / area.clientHeight, 320 / area.clientWidth, 200 / area.clientHeight) });
+      const k = cam.z;
+      showPreview(t || { zone: zone((px - 160 * k) / area.clientWidth, (py - 17 * k) / area.clientHeight, 320 * k / area.clientWidth, 200 * k / area.clientHeight) }, null, t ? screenHere() : null);
     });
     desk.addEventListener('dragleave', (e) => { if (external && !desk.contains(e.relatedTarget)) { showPreview(null); hideFlyout(); } });
     desk.addEventListener('drop', (e) => {
@@ -1386,6 +2054,9 @@ window.Desk = (() => {
     document.addEventListener('dragend', dragEnd);
     document.addEventListener('drop', () => setTimeout(dragEnd, 0), true);
 
+    // The usage panel is made when its first numbers arrive, which can be after the desktop is up.
+    new MutationObserver(() => { if (S.on) seatUsage(); }).observe(document.body, { childList: true });
+
     let resizeFrame = 0;
     new ResizeObserver(() => {
       if (resizeFrame) return;
@@ -1395,6 +2066,7 @@ window.Desk = (() => {
         closeAssist();
         const { W, H } = size();
         if (W && H) for (const w of S.wins) paint(w, W, H);
+        showCamera(false);
         fitSoon(120);
       });
     }).observe(area);
@@ -1403,15 +2075,18 @@ window.Desk = (() => {
   // The floating usage panel is a widget of the desktop: under the windows, so it never covers their buttons, until
   // the taskbar button lifts it.
   const usageOnTop = () => winStorage('wt.desk.usage') === '1';
+  let watchedUsage = null;
   function seatUsage() {
     const u = document.getElementById('usage');
     usageBtn.hidden = !u || u.hidden;
     usageBtn.classList.toggle('on', usageOnTop());
     usageBtn.setAttribute('aria-pressed', String(usageOnTop()));
     if (!u) return;
+    if (u !== watchedUsage) { watchedUsage = u; new MutationObserver(seatUsage).observe(u, { attributes: true, attributeFilter: ['hidden'] }); }
     u.classList.toggle('ontop', S.on && usageOnTop());
     const home = S.on ? area : document.body;
-    if (u.parentElement !== home) home.append(u);
+    // Under the layer of the windows (it comes before it).
+    if (u.parentElement !== home) { if (S.on) area.insertBefore(u, world); else home.append(u); }
   }
 
   function markButtons() {
@@ -1452,6 +2127,7 @@ window.Desk = (() => {
     seatUsage();
     for (const w of S.wins) w.headKey = '';
     barKey = '';
+    showCamera(false);
     commit({ focus: true, delay: 30 });
   }
 
@@ -1464,9 +2140,11 @@ window.Desk = (() => {
     hidePopup();
     hideMenu();
     dragEnd();
+    holdPan(false);
+    pick([]);
     for (const w of S.wins.filter((x) => x.kind === 'files' || x.kind === 'vnc' || x.kind === 'teams')) {
       // Kept for when the mode comes back.
-      pendingPanels.set(w.kind, { k: w.kind, t: null, g: null, r: [w.x, w.y, w.w, w.h], s: w.snap, m: w.max, n: w.min, u: w.rolled, z: w.z });
+      pendingPanels.set(w.kind, savedWin(w));
     }
     S.on = false;
     S.wanted = keepWanted;
@@ -1496,6 +2174,9 @@ window.Desk = (() => {
     markButtons();
     barKey = null;
     relayout();
+    // A terminal that was out of view had given up its GPU renderer.
+    clearTimeout(glTimer);
+    for (const v of state.views.values()) if (v.el.classList.contains('visible')) setWebgl(v, true);
     saveNow();
   }
 
@@ -1510,16 +2191,22 @@ window.Desk = (() => {
     saveNow();
   }
 
+  const atOf = (d) => (Array.isArray(d.a) && d.a.every(Number.isFinite) ? { x: d.a[0], y: d.a[1] } : { x: 0, y: 0 });
+
   function load() {
     let saved = null;
     try { saved = JSON.parse(winStorage('wt.desk') || 'null'); } catch { /* none */ }
     if (!saved || typeof saved !== 'object') return false;
     S.geo = saved.geo && typeof saved.geo === 'object' ? saved.geo : {};
+    if (Array.isArray(saved.cam) && saved.cam.every(Number.isFinite)) Object.assign(cam, { x: saved.cam[0], y: saved.cam[1], z: clamp(saved.cam[2], MIN_Z, 1) });
+    for (const n of Array.isArray(saved.notes) ? saved.notes.slice(0, 200) : []) {
+      if (n && Number.isFinite(n.x) && Number.isFinite(n.y) && typeof n.t === 'string' && n.t) createNote(n.x, n.y, n.t.slice(0, 500), Number(n.s) || 40, Number(n.c) || 0);
+    }
     for (const d of Array.isArray(saved.wins) ? saved.wins.slice(0, 60) : []) {
       if (!d || !Array.isArray(d.r) || !d.r.every(Number.isFinite)) continue;
       const snap = d.s && [d.s.x, d.s.y, d.s.w, d.s.h].every(Number.isFinite) ? zone(d.s.x, d.s.y, d.s.w, d.s.h) : null;
       if (d.k === 'term' && typeof d.t === 'string') {
-        create('term', { tabId: d.t, gid: typeof d.g === 'string' ? d.g : d.t, rect: { x: d.r[0], y: d.r[1], w: d.r[2], h: d.r[3] }, snap, max: !!d.m, min: !!d.n, rolled: !!d.u, z: Number(d.z) || null });
+        create('term', { tabId: d.t, gid: typeof d.g === 'string' ? d.g : d.t, rect: { x: d.r[0], y: d.r[1], w: d.r[2], h: d.r[3] }, at: atOf(d), snap, max: !!d.m, min: !!d.n, rolled: !!d.u, z: Number(d.z) || null });
       } else if (PANELS.includes(d.k) && d.k !== 'ssh') {
         pendingPanels.set(d.k, { ...d, s: snap });
       }
@@ -1542,7 +2229,7 @@ window.Desk = (() => {
 
   const api = {
     on: () => S.on,
-    apply, shownTabs, hostFor, place, sync, onList, dragStart, dragEnd, openSaved, apps, probeReply, toggle,
+    apply, shownTabs, hostFor, place, sync, onList, dragStart, dragEnd, openSaved, apps, probeReply, toggle, renderers,
     start() { if (S.wanted && !mobile.matches) enable({ fromSplit: false }); },
   };
   return api;

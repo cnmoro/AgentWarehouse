@@ -7,7 +7,8 @@
 .desk { position: absolute; inset: 0; display: flex; flex-direction: column; isolation: isolate; }
 .desk[hidden] { display: none; }
 .desk-area {
-  position: relative; flex: 1; min-height: 0; overflow: hidden;
+  position: relative; flex: 1; min-height: 0; overflow: clip; /* clip: focusing a terminal out of view must not scroll it */
+  touch-action: none;
   background:
     radial-gradient(1100px 700px at 18% 8%, rgba(72, 132, 214, .20), transparent 62%),
     radial-gradient(900px 640px at 88% 92%, rgba(126, 87, 194, .17), transparent 62%),
@@ -20,6 +21,69 @@
 .desk-hint[hidden] { display: none; }
 .desk-hint p { margin: 0; }
 .desk-keys { font-size: 12px; opacity: .7; }
+
+/* ---------- the canvas ---------- */
+.desk-grid {
+  position: absolute; inset: -120px 0 0 -120px; pointer-events: none;
+  background-image: radial-gradient(circle at 1px 1px, rgba(170, 190, 220, .13) 1px, transparent 1.6px);
+}
+.desk-world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.desk-world.moving { will-change: transform; }
+.desk-area > .desk-grid, .desk-area > .desk-world { -webkit-user-select: none; user-select: none; }
+.desk-world .dw { -webkit-user-select: auto; user-select: auto; }
+.desk-area.far { cursor: grab; }
+
+/* Out of view: skipped by the browser (the window keeps its size). */
+.dw.culled { content-visibility: hidden; visibility: hidden; }
+
+/* Zoomed out, a window is something to move and to go to: a sheet over its contents takes the pointer. */
+.desk-world.far .dw-body { isolation: isolate; cursor: grab; }
+.desk-world.far .dw-body::after { content: ""; position: absolute; inset: 0; z-index: 1000; }
+.desk-world.far .dw.max { border-color: #2b3441; }
+.dw-badge {
+  position: absolute; left: 50%; top: 50%; z-index: 30; display: none; align-items: center; gap: 8px; white-space: nowrap;
+  padding: 7px 12px; border-radius: 9px; background: rgba(12, 17, 25, .86); border: 1px solid #47617f;
+  color: var(--text); font-size: 14px; font-weight: 600; pointer-events: none;
+}
+.desk-world.tiny .dw:not(.rolled) .dw-badge { display: flex; }
+
+.dw.picked, .desk-label.picked { outline: 2px solid var(--accent); outline-offset: 3px; }
+.desk-marquee { position: absolute; z-index: 9300; border: 1px solid var(--accent); background: rgba(95, 179, 255, .10); border-radius: 3px; pointer-events: none; }
+.desk-guide { position: absolute; z-index: 9200; pointer-events: none; background: #ff6fae; }
+.desk-guide.v { top: 0; bottom: 0; width: 1px; }
+.desk-guide.h { left: 0; right: 0; height: 1px; }
+.desk-pan { position: absolute; inset: 0; z-index: 9650; cursor: grab; }
+body.desk-busy .desk-pan { cursor: grabbing; }
+.desk-marquee[hidden], .desk-guide[hidden], .desk-pan[hidden] { display: none; }
+
+/* A text written on the desktop. Under the windows while working, over them when seen from far. */
+.desk-label {
+  position: absolute; z-index: 0; max-width: 1600px; padding: 0 .18em; border-radius: .14em; transform-origin: left bottom;
+  font-weight: 700; line-height: 1.2; letter-spacing: -.01em; white-space: pre; cursor: move; outline: none;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, .65);
+}
+.desk-world.far .desk-label { z-index: 6000; }
+.desk-label.culled { display: none; }
+.desk-label:hover { background: rgba(255, 255, 255, .05); }
+.desk-label:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.dl-text { min-width: 1ch; outline: none; }
+.dl-text[contenteditable="plaintext-only"] { cursor: text; -webkit-user-select: text; user-select: text; caret-color: var(--accent); }
+.desk-labelbar {
+  position: absolute; z-index: 9750; display: flex; align-items: center; gap: 3px; padding: 4px;
+  background: rgba(28, 35, 46, .97); border: 1px solid #3a4656; border-radius: 9px; box-shadow: 0 10px 30px rgba(0, 0, 0, .5);
+}
+.desk-labelbar[hidden] { display: none; }
+.desk-labelbar button { border: 0; border-radius: 6px; background: none; color: var(--text); height: 28px; min-width: 28px; padding: 0 6px; display: grid; place-items: center; font: inherit; font-size: 12px; cursor: pointer; }
+.desk-labelbar button:hover { background: rgba(255, 255, 255, .1); }
+.desk-labelbar .lb-ink { min-width: 18px; width: 18px; height: 18px; border-radius: 50%; padding: 0; margin: 0 2px; border: 2px solid rgba(0, 0, 0, .35); }
+.desk-labelbar .lb-ink:hover { background-clip: padding-box; transform: scale(1.18); }
+
+.desk-lost {
+  position: absolute; z-index: 9050; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
+  padding: 8px 14px; border-radius: 999px; border: 1px solid #47617f; background: rgba(27, 36, 48, .96); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.desk-lost[hidden] { display: none; }
+.desk-lost:hover { border-color: var(--accent); }
 
 /* ---------- a window ---------- */
 .dw {
@@ -153,6 +217,14 @@ body.desk-busy, body.desk-busy * { user-select: none !important; -webkit-user-se
 .tb-btn { flex: none; width: 36px; height: 36px; border: 0; border-radius: 7px; background: none; color: var(--accent); display: grid; place-items: center; cursor: pointer; }
 .tb-btn svg { width: 19px; height: 19px; }
 .tb-btn:hover, .tb-btn:focus-visible { background: rgba(255, 255, 255, .08); outline: none; }
+.tb-zoom { flex: none; display: flex; align-items: center; gap: 1px; padding-left: 6px; border-left: 1px solid var(--line); }
+.tb-zoom .tb-btn { width: 30px; color: var(--muted); }
+.tb-zoom .tb-btn svg { width: 17px; height: 17px; }
+.tb-zoom .tb-btn:hover { color: var(--text); }
+.tb-pct { min-width: 46px; height: 30px; border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.tb-pct:hover, .tb-pct:focus-visible { background: rgba(255, 255, 255, .08); outline: none; }
+.tb-caps { margin-left: 4px; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--warn); color: var(--warn); font-size: 10px; font-weight: 700; letter-spacing: .06em; }
+.tb-caps[hidden] { display: none; }
 .tb-items { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 4px; height: 100%; overflow-x: auto; scrollbar-width: none; }
 .tb-items { justify-content: safe center; }
 .tb-items::-webkit-scrollbar { display: none; }

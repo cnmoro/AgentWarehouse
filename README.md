@@ -251,6 +251,23 @@ Not offered on phones.
   zones. The same layouts show when the pointer rests on the maximise button.
   After snapping, the free area offers the other windows, and dragging the line
   between two snapped windows resizes both.
+- **The desktop has no edges.** Drag its background (or hold **Caps Lock** and
+  drag anywhere, or drag with the middle button) to move the view; Ctrl+wheel or
+  pinching zooms out to 10% (also Alt+Shift+- and =, Alt+Shift+0 for 100%,
+  Alt+Shift+9 to show everything). What is out of view is not rendered. A window
+  chosen in the sidebar or the taskbar is brought into view.
+- **Snapping and the view:** at 100% windows snap to the view as in Windows 11 and
+  stay in that place on the desktop, so each place you arrange is a screen you can
+  go back to. Zoomed out there is no edge snapping; a window being moved or resized
+  aligns with its neighbours instead, and double-clicking one goes to it at 100%.
+- **Texts:** double-click the background (or the T button, or Alt+Shift+T) to
+  write a name over a block of windows. A text keeps a readable size when seen
+  from far, has four sizes and six colours, and the zoom menu in the taskbar
+  lists them to jump to a block.
+- **Moving a block:** Shift+drag on the background draws a box; drag one of the
+  picked windows or texts and they all move, snapped ones staying snapped.
+  Caps Lock still toggles capitals in the system, as the page cannot stop it; a
+  CAPS mark in the taskbar shows when it is on.
 - **Keys:** Alt+Shift+arrows snaps, maximises, restores and minimises the window
   in front, like Win+arrows. Double-click on a title bar maximises; Esc cancels a
   drag.
@@ -268,8 +285,8 @@ Not offered on phones.
   gauge button in the taskbar keeps it above them.
 - A **saved layout** opens as snapped windows, with the other windows minimised.
 
-Each browser window keeps its own desktop and gets it back on reload. Leaving
-window mode returns to the split panes as they were.
+Each browser window keeps its own desktop (windows, texts, view) and gets it back
+on reload. Leaving window mode returns to the split panes as they were.
 
 ### Files
 
