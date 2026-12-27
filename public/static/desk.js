@@ -1,5 +1,5 @@
 'use strict';
-/* global setWebgl, state, $, termsEl, mainEl, mobile, winStorage, relayout, barKey:writable, createView, attachView, showView, rememberSeen, fitActive, focusActive, activate, renderTabs, sessionOf, tabsOf, sessions, sessionLabel, closeTab, inlineRename, toast, send, layout, leavesOf, removeLeaf, applyLayout, placeTab, panelAvailable, histOpen */
+/* global createFiles, setWebgl, state, $, termsEl, mainEl, mobile, winStorage, relayout, barKey:writable, createView, attachView, showView, rememberSeen, fitActive, focusActive, activate, renderTabs, sessionOf, tabsOf, sessions, sessionLabel, closeTab, inlineRename, toast, send, layout, leavesOf, removeLeaf, applyLayout, placeTab, panelAvailable, histOpen */
 
 // Window mode: the middle of the page as a desktop that goes on for ever. Every session, Files, the
 // remote Desktop, Teams and SSH open as floating windows that can be moved,
@@ -24,7 +24,11 @@ window.Desk = (() => {
   const SIZE = { term: [0.56, 0.66], files: [0.68, 0.76], vnc: [0.74, 0.8], teams: [0.68, 0.78], ssh: [0.5, 0.68] };
   const PANEL_NAMES = { files: 'Files', vnc: 'Desktop', teams: 'Teams', ssh: 'SSH' };
   const PANELS = Object.keys(PANEL_NAMES);
+  // Files can have several windows: 'files' is the page's own panel; 'files2' and up are made when asked for.
+  const extras = new Map(); // kind -> its explorer
+  const baseKind = (kind) => kind.replace(/\d+$/, '');
   const panelApi = (kind) => {
+    if (extras.has(kind)) return extras.get(kind);
     if (kind === 'files') return typeof Files === 'undefined' ? null : Files; // eslint-disable-line no-undef
     if (kind === 'vnc') return typeof Vnc === 'undefined' ? null : Vnc; // eslint-disable-line no-undef
     if (kind === 'teams') return typeof Teams === 'undefined' ? null : Teams; // eslint-disable-line no-undef
@@ -101,6 +105,7 @@ window.Desk = (() => {
   let usageBtn, desk, area, bar, barItems, preview, flyout, peek, assistEl, popup, menu, hint;
   const pendingPanels = new Map(); // kind -> saved window, for panels reopened after a reload
   const restoring = new Set();     // panels being reopened in their old place
+  const restoredPath = new Map();  // and, for Files, the folder each was showing
   let listed = false;
 
   const termWins = () => S.wins.filter((w) => w.kind === 'term');
@@ -126,11 +131,15 @@ window.Desk = (() => {
   }
 
   function appOf(w) {
-    if (w.kind !== 'term') return w.kind;
+    if (w.kind !== 'term') return baseKind(w.kind);
     return appKey(S.apps[w.tabId]) || 'shell';
   }
   function titleOf(w) {
-    if (w.kind !== 'term') return PANEL_NAMES[w.kind];
+    if (w.kind !== 'term') {
+      // A Files window says which folder it shows.
+      const folder = w.path && (w.path.split('/').pop() || '/');
+      return folder ? `${PANEL_NAMES[w.kind]} · ${folder}` : PANEL_NAMES[w.kind];
+    }
     return sessionLabel(w.tabId) || 'Terminal';
   }
 
@@ -901,6 +910,7 @@ window.Desk = (() => {
       const d = pendingPanels.get(w.kind);
       if (!d) { close(w); continue; }
       pendingPanels.delete(w.kind);
+      if (d.p && d.p !== w.path) panelApi(w.kind).open(null, { at: d.p, quiet: true });
       Object.assign(w, { x: d.r[0], y: d.r[1], w: d.r[2], h: d.r[3], at: atOf(d), snap: d.s, max: !!d.m, min: !!d.n, rolled: !!d.u });
     }
     savedAt = at;
@@ -939,7 +949,7 @@ window.Desk = (() => {
     lastData = '';
     saveNow();
   }
-  const savedWin = (w) => ({ k: w.kind, t: w.tabId, g: w.gid, r: [w.x, w.y, w.w, w.h].map(Math.round), a: [w.at.x, w.at.y], s: w.snap, m: w.max, n: w.min, u: w.rolled, z: w.z });
+  const savedWin = (w) => ({ k: w.kind, t: w.tabId, g: w.gid, p: w.path, r: [w.x, w.y, w.w, w.h].map(Math.round), a: [w.at.x, w.at.y], s: w.snap, m: w.max, n: w.min, u: w.rolled, z: w.z });
   function save() { if (!saveTimer) saveTimer = setTimeout(saveNow, 200); }
 
   let fitTimer = null;
@@ -1179,7 +1189,7 @@ window.Desk = (() => {
     S.z = Math.max(S.z, w.z);
 
     const root = el('div', 'dw');
-    root.dataset.kind = kind;
+    root.dataset.kind = baseKind(kind);
     root.setAttribute('role', 'group');
     const head = el('div', 'dw-head');
     w.iconEl = el('span', 'dw-icon');
@@ -1190,6 +1200,7 @@ window.Desk = (() => {
     w.maxBtn = button('dw-btn', '', 'Maximise', () => { hideFlyout(); toggleMax(w); });
     const closeBtn = button('dw-btn close', icon('close'), kind === 'term' ? 'Close the window (the terminal keeps running)' : 'Close', () => close(w));
     btns.append(w.rollBtn, minBtn, w.maxBtn, closeBtn);
+    if (baseKind(kind) === 'files') btns.prepend(button('dw-btn', icon('in'), 'New Files window', () => newFiles(w.path, w)));
     head.append(w.iconEl, w.mid, btns);
     w.body = el('div', 'dw-body');
     w.badge = el('div', 'dw-badge'); // names the window when the view is far
@@ -1415,6 +1426,10 @@ window.Desk = (() => {
         ? create(kind, { rect: { x: old.r[0], y: old.r[1], w: old.r[2], h: old.r[3] }, at: atOf(old), snap: old.s, max: old.m, min: inPlace && old.n, rolled: inPlace && old.u, z: inPlace ? old.z : null })
         : create(kind);
     }
+    if (baseKind(kind) === 'files') {
+      if (inPlace && !w.path) w.path = restoredPath.get(kind);
+      panelApi(kind).onPath((p) => showPath(kind, p));
+    }
     if (node.parentElement !== w.body) {
       node.style.cssText = '';
       node.classList.add('docked'); // a window like the others: Teams does not close itself to show a session
@@ -1446,12 +1461,53 @@ window.Desk = (() => {
     commit();
   }
 
-  for (const kind of PANELS) {
+  function watchPanel(kind) {
     new MutationObserver(() => {
       if (!S.on) return;
       if (!panelEl(kind).hidden) adoptPanel(kind);
       else dropPanel(kind);
     }).observe(panelEl(kind), { attributes: true, attributeFilter: ['hidden'] });
+  }
+  for (const kind of PANELS) watchPanel(kind);
+
+  // The folder a Files window shows names it, and is saved with it.
+  function showPath(kind, path) {
+    const w = winOfKind(kind);
+    if (!w || w.path === path) return;
+    w.path = path;
+    renderHead(w);
+    renderBar();
+    save();
+  }
+
+  function addFilesKind(kind) {
+    if (PANELS.includes(kind)) return;
+    const node = el('section', 'files');
+    node.id = kind;
+    node.hidden = true;
+    node.setAttribute('aria-label', 'Files');
+    mainEl.append(node);
+    extras.set(kind, createFiles(node)); // eslint-disable-line no-undef
+    MIN[kind] = MIN.files;
+    SIZE[kind] = SIZE.files;
+    PANEL_NAMES[kind] = PANEL_NAMES.files;
+    PANELS.push(kind);
+    watchPanel(kind);
+  }
+
+  // Another Files window, on `path`, a step down and right of the one it was asked from.
+  function newFiles(path = null, from = null) {
+    if (!S.on || !panelAvailable('files')) return;
+    from ||= byTop(S.wins.filter((w) => baseKind(w.kind) === 'files'))[0] || null;
+    const taken = (k) => !!winOfKind(k) || !!(PANELS.includes(k) && panelApi(k).isOpen());
+    let kind = 'files';
+    for (let n = 2; taken(kind); n++) kind = `files${n}`;
+    addFilesKind(kind);
+    pendingPanels.delete(kind);
+    if (from && !from.max && !from.snap) S.geo[kind] = [from.x + 36, from.y + 36, from.w, from.h];
+    else delete S.geo[kind];
+    restoring.delete(kind);
+    panelApi(kind).open(null, { at: path || from?.path || null });
   }
 
   function openPanel(kind) {
@@ -1465,26 +1521,44 @@ window.Desk = (() => {
   }
 
   // Their buttons (sidebar, rail) bring the window forward instead of closing it.
+  // With Files, Shift or Ctrl (or a middle click) asks for one more window.
   document.addEventListener('click', (e) => {
     if (!S.on || !e.target.closest) return;
     const b = e.target.closest('.files-btn, .vnc-btn, .teams-btn, .ssh-btn');
     if (!b) return;
-    const kind = PANELS.find((k) => b.classList.contains(`${k}-btn`));
+    let kind = ['files', 'vnc', 'teams', 'ssh'].find((k) => b.classList.contains(`${k}-btn`));
+    if (kind === 'files') {
+      const front = byTop(S.wins.filter((w) => baseKind(w.kind) === 'files'))[0];
+      if (front && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+        e.stopPropagation();
+        e.preventDefault();
+        newFiles();
+        return;
+      }
+      if (front) kind = front.kind;
+    }
     if (!winOfKind(kind)) return; // the panel's own button opens it
     e.stopPropagation();
     e.preventDefault();
     openPanel(kind);
   }, true);
+  document.addEventListener('auxclick', (e) => {
+    if (!S.on || e.button !== 1 || !e.target.closest?.('.files-btn')) return;
+    e.preventDefault();
+    newFiles();
+  });
 
   // Files, Teams and the Desktop that were open before a reload, once the server says what it offers.
   function reopenPanels() {
     if (!S.on) return;
     for (const [kind, old] of [...pendingPanels].sort((a, b) => a[1].z - b[1].z)) {
-      const offered = [...document.querySelectorAll(`.${kind}-btn`)].some((b) => !b.hidden);
+      const offered = [...document.querySelectorAll(`.${baseKind(kind)}-btn`)].some((b) => !b.hidden);
       const api = panelApi(kind);
       if (!offered || !api) { pendingPanels.delete(kind); continue; }
       restoring.add(kind);
+      if (old.p) restoredPath.set(kind, old.p);
       if (api.isOpen()) adoptPanel(kind);
+      else if (baseKind(kind) === 'files') api.open(null, { at: old.p || null, quiet: true });
       else api.open();
     }
   }
@@ -1990,6 +2064,7 @@ window.Desk = (() => {
       ...(w.snap ? [['Float', () => unsnap(w)]] : []),
       null,
       ...(w.kind === 'term' && exists(w) ? [['History', () => { use(w.tabId); histOpen(); }]] : []),
+      ...(baseKind(w.kind) === 'files' ? [['New Files window', () => newFiles(w.path, w)]] : []),
       ['Close window', () => close(w)],
     ], x, y);
   }
@@ -2402,7 +2477,7 @@ window.Desk = (() => {
       e.preventDefault();
       const { px, py } = pointer(e);
       const p = toWorld(px, py);
-      openMenu([['Write a text here', () => addNote(p)], ['Show everything', fitAll], null, ['Tile windows', tile], ['Cascade', cascade], ['Show desktop', showDesktop], null, ['Earlier layouts…', () => showPast(e.clientX, e.clientY)], null, ['Leave window mode', toggle]], e.clientX, e.clientY);
+      openMenu([['Write a text here', () => addNote(p)], ...(panelAvailable('files') ? [['New Files window', () => newFiles()]] : []), ['Show everything', fitAll], null, ['Tile windows', tile], ['Cascade', cascade], ['Show desktop', showDesktop], null, ['Earlier layouts…', () => showPast(e.clientX, e.clientY)], null, ['Leave window mode', toggle]], e.clientX, e.clientY);
     });
     bindCanvas();
 
@@ -2520,7 +2595,7 @@ window.Desk = (() => {
     dragEnd();
     holdPan(false);
     pick([]);
-    for (const w of S.wins.filter((x) => x.kind === 'files' || x.kind === 'vnc' || x.kind === 'teams')) {
+    for (const w of S.wins.filter((x) => x.kind !== 'term' && x.kind !== 'ssh')) {
       // Kept for when the mode comes back.
       pendingPanels.set(w.kind, savedWin(w));
     }
@@ -2532,7 +2607,7 @@ window.Desk = (() => {
       const api = panelApi(w.kind);
       releasePanel(w.kind);
       remove(w);
-      if (w.kind !== panelInFront && api && api.isOpen()) api.close({ keepFocus: true });
+      if ((w.kind !== panelInFront || extras.has(w.kind)) && api && api.isOpen()) api.close({ keepFocus: true });
     }
     for (const v of state.views.values()) { v.el.style.cssText = ''; if (v.el.parentElement !== termsEl) termsEl.append(v.el); }
     desk.hidden = true;
@@ -2591,7 +2666,8 @@ window.Desk = (() => {
       const snap = d.s && [d.s.x, d.s.y, d.s.w, d.s.h].every(Number.isFinite) ? zone(d.s.x, d.s.y, d.s.w, d.s.h) : null;
       if (d.k === 'term' && typeof d.t === 'string') {
         create('term', { tabId: d.t, gid: typeof d.g === 'string' ? d.g : d.t, rect: { x: d.r[0], y: d.r[1], w: d.r[2], h: d.r[3] }, at: atOf(d), snap, max: !!d.m, min: !!d.n, rolled: !!d.u, z: Number(d.z) || null });
-      } else if (PANELS.includes(d.k) && d.k !== 'ssh') {
+      } else if (/^files\d+$/.test(d.k) || (PANELS.includes(d.k) && d.k !== 'ssh')) {
+        if (/^files\d+$/.test(d.k)) addFilesKind(d.k);
         pendingPanels.set(d.k, { ...d, s: snap });
       }
     }
@@ -2624,7 +2700,7 @@ window.Desk = (() => {
 
   const api = {
     on: () => S.on,
-    apply, shownTabs, hostFor, place, sync, onList, dragStart, dragEnd, openSaved, apps, probeReply, toggle, renderers, redraw,
+    apply, shownTabs, hostFor, place, sync, onList, dragStart, dragEnd, openSaved, apps, probeReply, toggle, renderers, redraw, newFiles,
     start() {
       if (S.wanted && !mobile.matches) enable({ fromSplit: false });
       syncStore(own, loaded);

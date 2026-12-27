@@ -4,12 +4,24 @@
 // /api/files (lib/files.js). Uses app.js's globals: $, state, send, toast,
 // copyText, focusActive, isMac, storage, mobile, setSidebar, hasSessions, sessionOf.
 
-const Files = (() => {
+// What the explorers of one page share (in window mode there can be several): the clipboard, a drag from one to
+// another, what the server offers, and word that files changed.
+const FilesShared = {
+  clipboard: null, drag: null, features: new Set(), available: false, views: new Set(),
+  get clip() { return this.clipboard; },
+  set clip(v) { this.clipboard = v; queueMicrotask(() => { for (const x of this.views) x.repaint(); }); },
+  changed(source, pins) { for (const v of this.views) if (v !== source) { if (pins) v.pinsChanged(); else v.changed(); } },
+};
+
+// An explorer in `root`. The page's own one (`primary`) is the panel the sidebar opens; window mode makes more.
+function createFiles(root, { primary = false } = {}) {
+  let self = null;
+  let onPath = () => {};
   const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'svg', 'avif']);
   const enc = encodeURIComponent;
 
   const fb = {
-    available: false, built: false, open: false,
+    built: false, open: false,
     path: null, listing: null, shown: [], sel: new Set(), anchor: null, cursor: null,
     history: [], hpos: -1, filter: '',
     sort: JSON.parse(storage('wt.fbSort') || '{"key":"name","dir":1}'),
@@ -22,11 +34,12 @@ const Files = (() => {
     colSig: '',
     render: storage('wt.fbMd') !== '0', // Markdown files: draw them instead of showing the text
     source: false, // HTML and SVG files: show the text instead of the page
-    clip: null,  // { op: 'copy' | 'cut', paths } the files copied or cut inside the browser
-    drag: null,  // { dir, names } while rows are being dragged
     edit: null, // { path, data, ed } while the preview shows the editor
     git: { data: null, json: '', message: '', running: null, again: false, busy: false, timer: null, collapsed: new Set(), diff: null, token: 0 }, // the repository of the folder on screen, and the file whose diff is shown
   };
+  // available; clip: { op: 'copy' | 'cut', paths } copied or cut inside the browser; drag: { dir, names, paths } while
+  // rows are being dragged.
+  for (const k of ['available', 'clip', 'drag']) Object.defineProperty(fb, k, { get: () => FilesShared[k], set: (v) => { FilesShared[k] = v; } });
   const el = {};
 
   // ---------------------------------------------------------------- helpers
@@ -45,6 +58,7 @@ const Files = (() => {
       err.status = res.status;
       throw err;
     }
+    if (method !== 'GET' && url !== '/check') FilesShared.changed(self, url === '/pins'); // the other windows follow
     return data;
   }
 
@@ -457,7 +471,6 @@ const Files = (() => {
   function build() {
     if (fb.built) return;
     fb.built = true;
-    const root = $('#files');
     root.innerHTML = `
       <header class="files-head">
         <div class="files-nav">
@@ -493,7 +506,7 @@ const Files = (() => {
             <div class="files-list" role="listbox" tabindex="0" aria-multiselectable="true" aria-label="Folder contents"></div>
           </div>
           <div class="files-empty" hidden></div>
-          <div class="files-drop" hidden><div class="files-drop-box">Drop to upload into <b></b></div></div>
+          <div class="files-drop" hidden><div class="files-drop-box"><span>Drop to upload into</span> <b></b></div></div>
         </div>
         <div class="files-resizer files-pv-resizer" role="separator" aria-orientation="vertical" aria-label="Resize preview"
              tabindex="0" title="Drag to resize · double-click to reset"></div>
@@ -514,7 +527,7 @@ const Files = (() => {
     Object.assign(el, {
       root, path: q('.files-path'), places: q('.files-places'), list: q('.files-list'), empty: q('.files-empty'),
       filter: q('.files-filter'), hidden: q('.files-hidden'), cols: q('.files-cols'), table: q('.files-table'), preview: q('.files-preview'),
-      count: q('.files-count'), drop: q('.files-drop'), dropName: q('.files-drop b'), main: q('.files-main'),
+      count: q('.files-count'), drop: q('.files-drop'), dropName: q('.files-drop b'), dropVerb: q('.files-drop span'), main: q('.files-main'),
       progress: q('.files-progress'), progressBar: q('.files-progress-bar div'), progressText: q('.files-progress-text'),
       inputFiles: q('.files-input-files'), inputDir: q('.files-input-dir'), pinBtn: q('[data-act="pin"]'), diff: q('.files-diff'),
     });
@@ -587,6 +600,7 @@ const Files = (() => {
       const changed = data.path !== fb.path;
       fb.listing = data;
       fb.path = data.path;
+      if (changed) onPath(data.path);
       if (push && changed) {
         fb.history = fb.history.slice(0, fb.hpos + 1);
         fb.history.push(data.path);
@@ -2004,7 +2018,7 @@ const Files = (() => {
     const isHtml = ext === 'html' || ext === 'htm' || ext === 'xhtml';
     const viewUrl = '/api/files/view' + p.split('/').map((seg, i) => (i === 0 ? '' : enc(seg))).join('/');
     if ((isHtml && !fb.source) || ext === 'pdf') {
-      if (!features.has('view')) {
+      if (!FilesShared.features.has('view')) {
         // An older server would answer the frame with a 404 that browsers show as "refused to connect".
         const n = document.createElement('div');
         n.className = 'pv-note';
@@ -2410,6 +2424,7 @@ const Files = (() => {
       return [
         { label: 'Open', hint: 'Enter', action: () => go(p) },
         { label: 'Open in terminal', action: () => openInTerminal(p) },
+        ...(window.Desk?.on() ? [{ label: 'Open in a new window', action: () => window.Desk.newFiles(p) }] : []),
         { sep: true },
         ...cutCopy,
         { label: 'Paste into folder', hint: `${mk}V`, disabled: !fb.clip, action: () => paste(p) },
@@ -2438,6 +2453,7 @@ const Files = (() => {
     const ro = fb.listing && !fb.listing.writable;
     const pinned = fb.pins.some((q) => q.path === fb.path);
     return [
+      ...(window.Desk?.on() ? [{ label: 'New Files window', action: () => window.Desk.newFiles(fb.path) }, { sep: true }] : []),
       { label: 'New folder…', disabled: ro, action: newFolder },
       { label: 'New file…', disabled: ro, action: newFile },
       { sep: true },
@@ -2575,6 +2591,7 @@ const Files = (() => {
       }
     };
     await Promise.all([worker(), worker(), worker()]);
+    FilesShared.changed(self);
     fb.upload = null;
     renderProgress();
     const ok = job.done - job.failed.length;
@@ -2648,6 +2665,7 @@ const Files = (() => {
     dropTarget = { path: p, el: rowEl };
     if (rowEl) rowEl.classList.add('drop-into');
     el.drop.hidden = false;
+    el.dropVerb.textContent = !fb.drag ? 'Drop to upload into' : 'Drop into';
     el.dropName.textContent = tilde(p);
   }
 
@@ -2698,6 +2716,14 @@ const Files = (() => {
 
   function setupDrop() {
     el.main.addEventListener('dragover', (e) => {
+      if (fb.drag && fb.path && fb.drag.dir !== fb.path) {
+        // Rows of another window, over no folder in particular: into the one shown here.
+        if (!canDropHere(fb.path)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = (isMac ? e.altKey : e.ctrlKey) ? 'copy' : 'move';
+        showDrop(fb.path, null);
+        return;
+      }
       if (!hasFiles(e) || !fb.path) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = fb.listing && fb.listing.writable ? 'copy' : 'none';
@@ -2711,13 +2737,13 @@ const Files = (() => {
 
   // Files dropped anywhere else would make the browser open them in place of
   // this page: open the panel instead.
-  window.addEventListener('dragover', (e) => {
-    if (!hasFiles(e) || (el.root && el.root.contains(e.target))) return;
+  if (primary) window.addEventListener('dragover', (e) => {
+    if (!hasFiles(e) || e.target.closest?.('.files')) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'none';
   });
-  window.addEventListener('drop', (e) => {
-    if (!hasFiles(e) || (el.root && el.root.contains(e.target))) return;
+  if (primary) window.addEventListener('drop', (e) => {
+    if (!hasFiles(e) || e.target.closest?.('.files')) return;
     e.preventDefault();
     if (fb.available) {
       toast('Open the file browser (folder button) and drop the files on a folder to upload them.');
@@ -2727,28 +2753,33 @@ const Files = (() => {
 
   // ---------------------------------------------------------------- open / close
 
-  async function open(where) {
+  // `where`: a file or folder to show; `at`: a folder to start in; `quiet`: leave the keyboard where it is.
+  async function open(where, { at = null, quiet = false } = {}) {
     if (!fb.available) return;
     // One panel at a time: the desktop would cover this one.
     if (!(window.Desk && window.Desk.on()) && typeof Vnc !== 'undefined' && Vnc.isOpen()) Vnc.close({ keepFocus: true });
     build();
     fb.open = true;
     el.root.hidden = false;
-    $('#app').classList.add('files-open');
-    markTool('.files-btn', true);
+    if (primary) {
+      $('#app').classList.add('files-open');
+      markTool('.files-btn', true);
+    }
     if (mobile.matches) setSidebar(false);
     // Take the keyboard now, not after loading: an Esc typed meanwhile must
     // not reach the program in the terminal.
-    el.list.focus({ preventScroll: true });
+    if (!quiet) el.list.focus({ preventScroll: true });
     if (!fb.info) {
       try { fb.info = await api('GET', '/info'); } catch { /* defaults */ }
     }
     if (!fb.pinsLoaded) loadPins();
     panes.places.applySaved();
+    const home = () => go(fb.info ? fb.info.home : '~');
     if (where) await reveal(where);
-    else if (!fb.path) await go(fb.info ? fb.info.home : '~');
+    else if (at && at !== fb.path) { if (!(await go(at))) await home(); }
+    else if (!fb.path) await home();
     else await refresh();
-    el.list.focus({ preventScroll: true });
+    if (!quiet) el.list.focus({ preventScroll: true });
     startGitPolling();
   }
 
@@ -2765,8 +2796,10 @@ const Files = (() => {
     hideMenu();
     hideDrop();
     el.root.hidden = true;
-    $('#app').classList.remove('files-open');
-    markTool('.files-btn', false);
+    if (primary) {
+      $('#app').classList.remove('files-open');
+      markTool('.files-btn', false);
+    }
     if (!keepFocus) focusActive();
   }
 
@@ -2775,16 +2808,37 @@ const Files = (() => {
   }
 
   // What the server can do (older servers lack some of it: see the hello message).
-  let features = new Set();
-  function setFeatures(list) { features = new Set(list); }
+  function setFeatures(list) { FilesShared.features = new Set(list); }
 
   function setAvailable(on) {
     fb.available = on;
     for (const b of document.querySelectorAll('.files-btn')) b.hidden = !on;
-    if (!on && fb.open) close();
+    if (!on) for (const v of FilesShared.views) v.close();
   }
 
-  for (const b of document.querySelectorAll('.files-btn')) b.addEventListener('click', toggle);
+  if (primary) for (const b of document.querySelectorAll('.files-btn')) b.addEventListener('click', toggle);
 
-  return { open, close, toggle, setAvailable, setFeatures, isOpen: () => fb.open, path: () => (fb.open && fb.path) || '' };
-})();
+  // Another window changed files: look again, from the nearest folder that is still there.
+  let followTimer = 0;
+  async function follow() {
+    if (!fb.open || !fb.path) return;
+    let dir = fb.path;
+    for (;;) {
+      try { await api('GET', `/list?path=${enc(dir)}`); break; }
+      catch (err) { if (err.status !== 404 || !parentOf(dir)) return; dir = parentOf(dir); }
+    }
+    go(dir, { push: false });
+  }
+
+  self = {
+    open, close, toggle, setAvailable, setFeatures, isOpen: () => fb.open, path: () => (fb.open && fb.path) || '',
+    onPath: (fn) => { onPath = fn; if (fb.path) fn(fb.path); },
+    changed: () => { clearTimeout(followTimer); followTimer = setTimeout(follow, 300); },
+    pinsChanged: () => { if (fb.pinsLoaded) loadPins(); },
+    repaint: () => { if (fb.open && fb.listing) renderList(); },
+  };
+  FilesShared.views.add(self);
+  return self;
+}
+
+const Files = createFiles($('#files'), { primary: true });
