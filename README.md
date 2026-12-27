@@ -252,7 +252,8 @@ Not offered on phones.
   After snapping, the free area offers the other windows, and dragging the line
   between two snapped windows resizes both.
 - **Several Files windows:** the + in a Files window's title bar opens another
-  (also Shift, Ctrl or middle click on the Files button, "Open in a new window"
+  (also dragging the Files button onto the desktop, Shift, Ctrl or middle click
+  on it, "Open in a new window"
   on a folder, or a right click on the background). Drag files from one to
   another to move them (Ctrl, or Option on a Mac, copies); copy and paste work
   across them. Each keeps its own folder, also after a reload.

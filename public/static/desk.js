@@ -1508,6 +1508,7 @@ window.Desk = (() => {
     else delete S.geo[kind];
     restoring.delete(kind);
     panelApi(kind).open(null, { at: path || from?.path || null });
+    return kind;
   }
 
   function openPanel(kind) {
@@ -2149,16 +2150,18 @@ window.Desk = (() => {
   }
 
   function dropExternal(d, px, py, target) {
-    let w = null;
-    if (d.kind === 'tab') {
+    let w = null, kind = d.kind;
+    if (kind === 'tab') {
       use(d.id);
       w = winOfTab(d.id);
+    } else if (kind === 'files' && S.wins.some((x) => baseKind(x.kind) === 'files')) {
+      kind = newFiles(); // dragged out with one already there: one more, where it is let go
     } else {
-      openPanel(d.kind);
+      openPanel(kind);
     }
     // A panel opening shows itself a moment later.
     setTimeout(() => {
-      w = w || winOfKind(d.kind);
+      w = w || winOfKind(kind);
       if (!w) return;
       if (target) { snapTo(w, target); return; }
       w.max = false;
