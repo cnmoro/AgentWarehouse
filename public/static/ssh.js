@@ -240,8 +240,10 @@ const Ssh = (() => {
     if (!s.available) return;
     build();
     // One panel at a time.
-    if (typeof Files !== 'undefined' && Files.isOpen()) Files.close({ keepFocus: true });
-    if (typeof Vnc !== 'undefined' && Vnc.isOpen()) Vnc.close({ keepFocus: true });
+    if (!(window.Desk && window.Desk.on())) { // one panel at a time, unless they are windows
+      if (typeof Files !== 'undefined' && Files.isOpen()) Files.close({ keepFocus: true });
+      if (typeof Vnc !== 'undefined' && Vnc.isOpen()) Vnc.close({ keepFocus: true });
+    }
     s.open = true;
     s.editing = null;
     s.confirming = null;
@@ -271,7 +273,7 @@ const Ssh = (() => {
   for (const b of document.querySelectorAll('.ssh-btn')) b.addEventListener('click', () => (s.open ? close() : open()));
   // Another panel opening takes the place of this one.
   for (const id of ['files', 'vnc']) {
-    new MutationObserver(() => { if (!$(`#${id}`).hidden && s.open) close({ keepFocus: true }); })
+    new MutationObserver(() => { if (!(window.Desk && window.Desk.on()) && !$(`#${id}`).hidden && s.open) close({ keepFocus: true }); })
       .observe($(`#${id}`), { attributes: true, attributeFilter: ['hidden'] });
   }
 

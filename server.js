@@ -571,6 +571,19 @@ function syncClient(client) {
 }
 
 terminals.on('changed', () => { for (const c of clients) syncClient(c); });
+
+// What runs in each terminal (the icons of the page's windows), looked up while a page is open and sent when it changes.
+let apps = {};
+let appsJson = '{}';
+function lookAtApps() {
+  if (!clients.size) return;
+  try { apps = terminals.apps(); } catch (err) { console.error('apps:', err.message); return; }
+  const json = JSON.stringify(apps);
+  if (json === appsJson) return;
+  appsJson = json;
+  for (const c of clients) send(c, { t: 'apps', apps });
+}
+setInterval(lookAtApps, 2500).unref();
 // What the page shows of Teams while it is closed (mentions of you, requests waiting, who is on the team): sent once
 // things settle, not on every message.
 if (teams) {
@@ -609,10 +622,12 @@ function onConnection(ws, session) {
   clients.add(client);
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
-  send(client, { t: 'hello', email: session.email, scrollback: SCROLLBACK, maxTabs: MAX_TABS, features: ['sessions', 'files', 'view', 'vnc', 'vnc-target', 'ssh', 'layouts', 'notes', 'changed-at', 'folders', 'separators', 'colors', 'agent-log', 'sysmon', 'image-paste', ...(teams ? ['teams'] : []), ...(usageOn ? ['usage'] : []), ...(vnc.isUp() ? ['vnc-local'] : []), ...(vstream.info().ok ? ['vnc-fluid:' + vstream.info().codecs.join('+') + (vstream.info().nvenc ? '+gpu' : '')] : [])] });
+  send(client, { t: 'hello', email: session.email, scrollback: SCROLLBACK, maxTabs: MAX_TABS, features: ['sessions', 'files', 'view', 'vnc', 'vnc-target', 'ssh', 'layouts', 'notes', 'changed-at', 'folders', 'separators', 'colors', 'agent-log', 'sysmon', 'image-paste', 'apps', ...(teams ? ['teams'] : []), ...(usageOn ? ['usage'] : []), ...(vnc.isUp() ? ['vnc-local'] : []), ...(vstream.info().ok ? ['vnc-fluid:' + vstream.info().codecs.join('+') + (vstream.info().nvenc ? '+gpu' : '')] : [])] });
   syncClient(client);
   if (teams) send(client, { t: 'teams', ...teams.summary() });
   send(client, { t: 'layouts', list: layouts.list() });
+  lookAtApps();
+  send(client, { t: 'apps', apps });
   const note = notes.get(client.email);
   send(client, { t: 'notes', text: note.text, rev: note.rev });
   if (usageOn) {

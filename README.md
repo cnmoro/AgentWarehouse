@@ -236,6 +236,41 @@ every browser signed in sees the same layouts. If a terminal of a layout was clo
 since, another tab of the same session takes its place; a session that is gone is
 left out.
 
+### Window mode
+
+The **Windows** button in the sidebar (or **Alt+Shift+D**) turns the main area
+into a desktop: each session, and Files, the Desktop, Teams and SSH, opens in a
+floating window. The sidebar works as before. Closing a window only takes it off
+the screen; the terminal keeps running and a click on its session brings it back.
+Not offered on phones.
+
+- **Windows** overlap, move by their title bar and resize from any edge or corner.
+- **Snapping** works as in Windows 11: drag to the left or right edge for a half,
+  to a corner for a quarter, to the top to maximise. Near the top a row of layouts
+  appears (halves, thirds, 2/3 + 1/3, 2×2, 3×2 and others); drop on one of its
+  zones. The same layouts show when the pointer rests on the maximise button.
+  After snapping, the free area offers the other windows, and dragging the line
+  between two snapped windows resizes both.
+- **Keys:** Alt+Shift+arrows snaps, maximises, restores and minimises the window
+  in front, like Win+arrows. Double-click on a title bar maximises; Esc cancels a
+  drag.
+- **Roll up** (the button next to minimise, or the wheel on the title bar) leaves
+  only the title bar.
+- **Taskbar:** one entry per window, with a preview on hover; click to minimise or
+  bring back, middle click to close, right click for more. Its left button tiles
+  or cascades the windows, and the thin strip at the right end shows the desktop.
+  Dictation, Notes and the reader sit at its right.
+- **Icons** say what runs in each terminal (Claude Code, Codex, OpenCode, Vim,
+  SSH, Python, Node and others).
+- A session with several tabs has them in the window's title bar; drag one down to
+  give it a window of its own.
+- The **usage panel** becomes a widget on the desktop, under the windows; the
+  gauge button in the taskbar keeps it above them.
+- A **saved layout** opens as snapped windows, with the other windows minimised.
+
+Each browser window keeps its own desktop and gets it back on reload. Leaving
+window mode returns to the split panes as they were.
+
 ### Files
 
 The folder button at the top of the sidebar (**Ctrl+Shift+F**, Cmd+Shift+F on a Mac) opens a file browser over the terminal, starting in your home folder.
@@ -541,7 +576,7 @@ INSTALL.md          step-by-step installation instructions for an AI agent
 docs/               screenshots and the demo video used in this README
 bin/, scripts/wt-ssh.js   wt-ssh and the askpass helper on every terminal's PATH
 scripts/set-user.js  create, update, or remove logins
-public/              login page and the app (plain JS, no build step)
+public/              login page and the app (plain JS, no build step); static/desk.js is the window mode
 data/                users.json, tabs.json, history/ (git-ignored)
 ```
 

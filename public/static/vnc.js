@@ -1220,7 +1220,7 @@ const Vnc = (() => {
   function open() {
     if (!v.available) return;
     // One panel at a time: the explorer would be hidden behind this one.
-    if (typeof Files !== 'undefined' && Files.isOpen()) Files.close({ keepFocus: true });
+    if (!(window.Desk && window.Desk.on()) && typeof Files !== 'undefined' && Files.isOpen()) Files.close({ keepFocus: true });
     build();
     v.open = true;
     el.root.hidden = false;

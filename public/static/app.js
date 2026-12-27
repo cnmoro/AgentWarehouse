@@ -22,6 +22,9 @@ const FIRST_LINES = 400;
 const LOW_END = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
 const KEEP_TABS = matchMedia('(max-width: 700px)').matches ? 2 : LOW_END ? 3 : 6;
 
+// Window mode (desk.js): the sessions and panels as floating windows instead of the split panes.
+function deskOn() { return !!(window.Desk && window.Desk.on()); }
+
 function storage(key, value) {
   try {
     if (value === undefined) return localStorage.getItem(key);
@@ -223,7 +226,8 @@ function connect() {
       case 'usage': if (window.UsagePanel) window.UsagePanel.update(msg); break;
       case 'teams': if (typeof Teams !== 'undefined') Teams.summary(msg); break;
       case 'sys': if (window.UsagePanel) window.UsagePanel.updateSys(msg); break;
-      case 'agentLog': if (window.Reader) window.Reader.onAgentLog(msg); break;
+      case 'agentLog': if (window.Desk && window.Desk.probeReply(msg)) break; if (window.Reader) window.Reader.onAgentLog(msg); break;
+      case 'apps': if (window.Desk) window.Desk.apps(msg.apps); break;
       case 'touched': onTouched(msg); break;
       case 'layouts': state.layouts = Array.isArray(msg.list) ? msg.list : []; renderLayouts(); break;
       case 'pong': break;
@@ -367,7 +371,7 @@ function createView(id) {
   const el = document.createElement('div');
   el.className = 'term';
   el.dataset.id = id;
-  termsEl.appendChild(el);
+  ((window.Desk && window.Desk.hostFor(id)) || termsEl).appendChild(el);
 
   const term = new Terminal({
     fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--mono'),
@@ -1158,10 +1162,15 @@ function onList(tabs, groups, folders, separators, layout) {
     storage('wt.hidden', JSON.stringify([...hiddenIds]));
   }
 
+  if (window.Desk) window.Desk.onList(); // windows of closed terminals go
   if (state.pendingActivate && ids.has(state.pendingActivate)) {
     const id = state.pendingActivate;
     state.pendingActivate = null;
     activate(id);
+  } else if (deskOn()) {
+    // No window opens by itself: the desktop shows what was left on it.
+    state.closedAt = state.closedSessionAt = null;
+    renderTabs();
   } else if (!ids.has(state.active)) {
     // The tab on screen went away: its neighbour in the same session, or, if
     // the session is gone, the neighbouring session (not back to the top).
@@ -1457,6 +1466,7 @@ function renderTabs() {
   if (state.renaming) return; // don't clobber an input the user is typing in
   renderSidebar();
   renderStrip();
+  if (window.Desk) window.Desk.sync();
   updateTitle();
   viewChanged();
   const full = state.tabs.length >= MAX_TABS;
@@ -2130,7 +2140,8 @@ function setHidden(gid, hide) {
 }
 
 function renderStrip() {
-  const gid = hasSessions() ? sessionOf(state.active) : null;
+  // In window mode each window has its session's tabs in its title bar.
+  const gid = hasSessions() && !deskOn() ? sessionOf(state.active) : null;
   stripEl.hidden = !gid;
   $('#main').classList.toggle('has-strip', !!gid);
   if (!gid) { stripEl.textContent = ''; return; }
@@ -2592,6 +2603,7 @@ function plain(n) {
   return a || b;
 }
 function saveLayout() {
+  if (deskOn()) { renderLayouts(); return; } // the panes are kept as they are for when window mode is left
   const p = plain(layout.root);
   winStorage('wt.layout', p && !p.t ? JSON.stringify({ tree: p, focus: state.active }) : '');
   renderLayouts();
@@ -2619,6 +2631,7 @@ function focusedTabLeaf() {
 }
 // Tabs on screen: on a phone only the one in use.
 function shownTabs() {
+  if (deskOn()) return window.Desk.shownTabs();
   if (mobile.matches) return state.active ? [state.active] : [];
   return tabLeaves().map((l) => l.tabId).filter(Boolean);
 }
@@ -2627,6 +2640,7 @@ function isShown(id) { return !!id && shownTabs().includes(id); }
 // Where the tab goes when it is chosen (strip, sidebar): into the pane that has
 // the keyboard, or, if it is on screen already, that pane gets the keyboard.
 function placeTab(id) {
+  if (deskOn()) { window.Desk.place(id); return; }
   const there = leafOfTab(id);
   if (there) { layout.focus = there; return; }
   let leaf = focusedTabLeaf();
@@ -2653,6 +2667,12 @@ function sessionLabel(tabId) {
 
 let barKey = null;  // null: rebuild the bars at the next layout
 function applyLayout() {
+  if (deskOn()) { // the windows place the terminals
+    window.Desk.apply();
+    trimViews();
+    viewChanged();
+    return;
+  }
   const mob = mobile.matches;
   const W = termsEl.clientWidth, H = termsEl.clientHeight;
   const top = termsEl.offsetTop;
@@ -2825,7 +2845,7 @@ function removeLeaf(leaf, { closePanelToo = true } = {}) {
   if (closePanelToo && leaf.kind !== 'tab') closePanel(leaf.kind);
   if (!layout.focus || !leavesOf().includes(layout.focus)) layout.focus = tabLeaves()[0] || leavesOf()[0];
   const f = focusedTabLeaf();
-  if (f && f.tabId && state.active !== f.tabId) { state.active = f.tabId; winStorage('wt.active', f.tabId); }
+  if (!deskOn() && f && f.tabId && state.active !== f.tabId) { state.active = f.tabId; winStorage('wt.active', f.tabId); }
   return true;
 }
 function closeLeaf(leaf) {
@@ -2927,6 +2947,7 @@ function dropOn(target, where, drag, edge = false) {
 // A panel was closed or opened by its own button: keep the panes in step.
 for (const kind of PANELS) {
   new MutationObserver(() => {
+    if (deskOn()) return; // each panel is a window of its own there
     const el = panelEl(kind);
     const leaf = leafOfKind(kind);
     // One panel at a time: the one opening sends the others away.
@@ -2944,12 +2965,14 @@ for (const kind of PANELS) {
 let drag = null; // { kind: 'tab', id } | { kind: 'files' | 'vnc' | 'teams' }
 function startDock(d) {
   if (mobile.matches) return;
+  if (deskOn()) { window.Desk.dragStart(d); return; }
   drag = d;
   dropEl.hidden = false;
   dropEl.classList.remove('over');
   barsEl.style.pointerEvents = 'none';
 }
 function endDock() {
+  if (window.Desk) window.Desk.dragEnd();
   drag = null;
   dropEl.hidden = true;
   dropEl.classList.remove('over');
@@ -3089,6 +3112,7 @@ function deleteLayout(item) {
 
 // Puts the saved panes on screen.
 function openLayout(item) {
+  if (deskOn()) { window.Desk.openSaved(item); return; }
   const used = new Set();
   let panel = null, path = '';
   const build = (p) => {
@@ -3157,12 +3181,13 @@ function layoutIcon(tree) {
 function renderLayouts() {
   if (!state.layouts) return;
   const now = layoutTree();
-  const split = leavesOf().length > 1;
+  const split = !deskOn() && leavesOf().length > 1;
   // Shown once there is something to show: a saved layout, or panes on screen worth saving.
   layoutsEl.hidden = !state.layouts.length && !split;
   if (layoutsEl.hidden) { layoutsList.textContent = ''; return; }
   const saveBtn = layoutsEl.querySelector('.layouts-save');
   saveBtn.disabled = !now;
+  saveBtn.hidden = deskOn(); // a layout is an arrangement of split panes
   layoutsToggle.setAttribute('aria-expanded', String(layoutsOpen));
   layoutsToggle.querySelector('.chev').textContent = layoutsOpen ? '▾' : '▸';
   layoutsToggle.querySelector('span:last-child').textContent = state.layouts.length ? `Layouts (${state.layouts.length})` : 'Layouts';

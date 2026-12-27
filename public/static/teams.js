@@ -797,8 +797,10 @@ const Teams = (() => {
   // ------------------------------------------------------------------ open, close, the button
   async function open() {
     if (!T.available) return;
-    if (typeof Files !== 'undefined' && Files.isOpen()) Files.close({ keepFocus: true });
-    if (typeof Vnc !== 'undefined' && Vnc.isOpen()) Vnc.close({ keepFocus: true });
+    if (!(window.Desk && window.Desk.on())) { // one panel at a time, unless they are windows
+      if (typeof Files !== 'undefined' && Files.isOpen()) Files.close({ keepFocus: true });
+      if (typeof Vnc !== 'undefined' && Vnc.isOpen()) Vnc.close({ keepFocus: true });
+    }
     build();
     T.open = true;
     el.root.hidden = false;
