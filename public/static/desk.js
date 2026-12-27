@@ -528,16 +528,14 @@ window.Desk = (() => {
 
   function bindCanvas() {
     // Caps Lock held: a sheet over everything, and dragging moves the view.
-    panSheet.addEventListener('pointerdown', (e) => { if (e.button <= 1) startPan(e); });
+    panSheet.addEventListener('pointerdown', (e) => { if (e.button === 0) startPan(e); });
     window.addEventListener('keyup', (e) => {
       if (S.on) showCaps(e);
       if (e.code === 'CapsLock') holdPan(false);
     }, true);
     window.addEventListener('blur', () => holdPan(false));
-    // The background drags the view (Shift: picks); the middle button does too, and anywhere when zoomed out.
-    area.addEventListener('pointerdown', (e) => {
-      if (e.button === 1 && (isBackground(e.target) || cam.z < 1)) { e.preventDefault(); e.stopPropagation(); startPan(e); }
-    }, true);
+    bindMiddle();
+    // The background drags the view (Shift: picks).
     area.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || !isBackground(e.target)) return;
       if (e.shiftKey) { startMarquee(e); return; }
@@ -569,6 +567,69 @@ window.Desk = (() => {
       showCamera(true);
       settle();
     }, { passive: false, capture: true });
+  }
+
+  // The middle button drags the view from anywhere in the page: over a terminal (and what runs in it), a panel, a
+  // title bar, the taskbar or the sidebar. Pressed and let go without dragging, it does what it did there (paste in a
+  // terminal, close a tab).
+  function bindMiddle() {
+    let drag = null;    // the press being followed; `from` once it has moved
+    let dragged = false; // the events that follow a drag's release are swallowed
+    const move = () => {
+      if (!drag || !drag.from) return;
+      drag.frame = 0;
+      cam.x = drag.from.x - (drag.x - drag.sx) / cam.z;
+      cam.y = drag.from.y - (drag.y - drag.sy) / cam.z;
+      showCamera(true);
+    };
+    const stop = () => {
+      if (!drag) return;
+      cancelAnimationFrame(drag.frame);
+      if (drag.from) {
+        move();
+        document.body.classList.remove('desk-busy');
+        document.body.style.cursor = '';
+        showCamera(false);
+        save();
+        setTimeout(() => { dragged = false; }, 0);
+      }
+      drag = null;
+    };
+    const eat = (e) => { e.preventDefault(); e.stopPropagation(); };
+    const on = (type, fn) => window.addEventListener(type, fn, true);
+    on('pointerdown', (e) => {
+      if (!S.on || e.button !== 1 || e.pointerType !== 'mouse' || document.body.classList.contains('desk-busy')) return;
+      e.stopPropagation();
+      dragged = false;
+      drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, from: null, frame: 0 };
+    });
+    on('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!(e.buttons & 4)) { stop(); return; }
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+      if (!drag.from) {
+        if (Math.hypot(drag.x - drag.sx, drag.y - drag.sy) < 4) return;
+        stopFlight();
+        closeAssist();
+        hidePopup();
+        hideMenu();
+        drag.from = { x: cam.x, y: cam.y };
+        dragged = true;
+        try { area.setPointerCapture(e.pointerId); } catch { /* the pointer is already up */ }
+        document.body.classList.add('desk-busy');
+        document.body.style.cursor = 'grabbing';
+      }
+      e.stopPropagation();
+      if (!drag.frame) drag.frame = requestAnimationFrame(move);
+    });
+    on('pointerup', (e) => { if (drag && e.pointerId === drag.id && e.button === 1) stop(); });
+    on('pointercancel', (e) => { if (drag && e.pointerId === drag.id) stop(); });
+    window.addEventListener('blur', stop);
+    // No autoscroll, no change of focus, nothing sent to a program that follows the mouse.
+    on('mousedown', (e) => { if (S.on && e.button === 1) eat(e); });
+    on('mouseup', (e) => { if (e.button === 1 && dragged) eat(e); }); // or the browser pastes the selection
+    on('auxclick', (e) => { if (e.button === 1 && dragged) eat(e); });
   }
 
   // ------------------------------------------------------------------ texts on the desktop
@@ -684,16 +745,191 @@ window.Desk = (() => {
     labelBar.style.top = `${clamp(top < 6 ? r.bottom - box.top + 8 : top, 6, Math.max(6, H - labelBar.offsetHeight - 6))}px`;
   }
 
-  // ------------------------------------------------------------------ keeping it in step
-  let saveTimer = null;
-  function saveNow() {
-    clearTimeout(saveTimer);
-    saveTimer = null;
+  // ------------------------------------------------------------------ keeping the desktop
+  // Each window keeps its own desktop in the browser (winStorage). The server keeps a copy too, in a file in the
+  // account's home (through the Files API), so it is there from another browser or address and after the browser's
+  // data is cleared. Earlier arrangements are kept beside it and can be brought back.
+  const STORE_DIR = '~/.agent-warehouse';
+  const STORE = `desktop-${location.port || 443}.json`;
+  const PAST = `desktop-${location.port || 443}.history.json`;
+  const KEEP_PAST = 100, PAST_EVERY = 10 * 60 * 1000, PAST_AFTER_LOSS = 60 * 1000;
+
+  let savedAt = 0;      // when the user last changed the desktop this window holds
+  let lastData = '';    // what this window last kept: unchanged, it is not written again, so a window left open does
+                        // not put an old desktop back over a newer one
+  let touched = 0;      // the last thing the user did in this window
+  let synced = false;   // nothing is sent before the server's copy has been read
+  let unsent = null, sendTimer = null, sending = Promise.resolve();
+  let keepNext = false; // before Tile and the like: keep what there is, however recent the last copy
+  let inStore = null;   // the arrangement this window last saw in the server's copy
+
+  function deskData() {
     const wins = S.wins.map(savedWin);
     for (const w of pendingPanels.values()) wins.push(w);
     const v = view();
     const notes = S.notes.filter((n) => n.text).map((n) => ({ x: Math.round(n.x), y: Math.round(n.y), t: n.text, s: n.size, c: n.ink }));
-    winStorage('wt.desk', JSON.stringify({ on: S.on || S.wanted === true, wins, geo: S.geo, notes, cam: [v.x, v.y, v.z] }));
+    return { on: S.on || S.wanted === true, wins, geo: S.geo, notes, cam: [v.x, v.y, v.z] };
+  }
+  // What is where, leaving out the view and the order in front: what "a different arrangement" means.
+  const arrangement = (d) => JSON.stringify([(d.wins || []).map((w) => [w.k, w.t, w.r, w.a, w.s, w.m, w.n, w.u]).sort((a, b) => String(a).localeCompare(String(b))), d.notes || []]);
+  const howMany = (d) => (d.wins?.length || 0) + (d.notes?.length || 0);
+
+  let saveTimer = null;
+  function saveNow() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    const data = deskData();
+    const text = JSON.stringify(data);
+    if (text === lastData) return;
+    lastData = text;
+    // Changes the user did not make here (a terminal closed elsewhere) stay with this window.
+    if (Date.now() - touched > 30000) {
+      try { sessionStorage.setItem('wt.desk', JSON.stringify({ ...data, at: savedAt })); } catch { /* private mode */ }
+      return;
+    }
+    savedAt = Date.now();
+    winStorage('wt.desk', JSON.stringify({ ...data, at: savedAt }));
+    unsent = { at: savedAt, desk: data };
+    sendSoon();
+  }
+
+  async function files(method, url, body, keepalive = false) {
+    const res = await fetch(`/api/files${url}`, { method, cache: 'no-store', keepalive, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
+    if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
+    return res.json();
+  }
+  // What a file of the store holds; null if there is none. Fails if the server cannot be asked.
+  async function readStore(name) {
+    let r;
+    try { r = await files('GET', `/read?path=${encodeURIComponent(`${STORE_DIR}/${name}`)}`); }
+    catch (err) { if (err.status === 404) return null; throw err; }
+    try { return JSON.parse(r.text); } catch { return null; }
+  }
+  const putBody = (name, value) => ({ path: `${STORE_DIR}/${name}`, content: JSON.stringify(value), force: true });
+  async function writeStore(name, value) {
+    try { await files('PUT', '/write', putBody(name, value)); return; }
+    catch (err) { if (err.status !== 404) throw err; }
+    await files('POST', '/mkdir', { dir: '~', name: STORE_DIR.slice(2) }).catch(() => {});
+    await files('POST', '/mkfile', { dir: STORE_DIR, name }).catch(() => {});
+    await files('PUT', '/write', putBody(name, value));
+  }
+
+  async function readPast() {
+    const list = await readStore(PAST);
+    return Array.isArray(list) ? list.filter((p) => p && p.desk) : [];
+  }
+  // `every`: how long ago the newest copy must be for another one to be worth keeping (0: always).
+  async function keepPast(entry, every) {
+    const past = await readPast();
+    const same = arrangement(entry.desk);
+    if (!howMany(entry.desk) || past.some((p) => arrangement(p.desk) === same)) return;
+    if (every && past.length && Date.now() - past[0].kept < every) return;
+    past.unshift({ at: entry.at || Date.now(), kept: Date.now(), desk: { ...entry.desk, geo: {} } });
+    past.length = Math.min(past.length, KEEP_PAST);
+    while (past.length > 1 && JSON.stringify(past).length > 700000) past.pop();
+    await writeStore(PAST, past);
+  }
+
+  function sendSoon(ms = 1500) {
+    clearTimeout(sendTimer);
+    sendTimer = setTimeout(flush, ms);
+  }
+  function flush() {
+    clearTimeout(sendTimer);
+    if (!synced || !unsent) return sending;
+    const next = unsent, keep = keepNext;
+    unsent = null;
+    keepNext = false;
+    sending = sending.then(async () => {
+      const old = await readStore(STORE);
+      if (old?.desk && arrangement(old.desk) !== arrangement(next.desk)) {
+        // What another window left there is always kept; this window's own steps only now and then.
+        const theirs = arrangement(old.desk) !== inStore;
+        await keepPast(old, keep || theirs ? 0 : howMany(next.desk) < howMany(old.desk) ? PAST_AFTER_LOSS : PAST_EVERY);
+      }
+      await writeStore(STORE, next);
+      inStore = arrangement(next.desk);
+    }).catch(() => {
+      unsent ||= next;
+      keepNext ||= keep;
+      sendSoon(15000);
+    });
+    return sending;
+  }
+
+  // At start: a window with no desktop of its own takes the server's if that is newer than the browser's; one with its
+  // own keeps it, and it is added to the earlier arrangements if the server's is another.
+  async function syncStore(own, local) {
+    let remote;
+    try { remote = await readStore(STORE); }
+    catch (err) {
+      if (err.status !== 401 && err.status !== 403) setTimeout(() => syncStore(own, local), 15000);
+      return;
+    }
+    try {
+      const mine = deskData();
+      if (remote?.desk) {
+        inStore = arrangement(remote.desk);
+        if (!own && !unsent && (remote.at || 0) > (local?.at || 0)) replaceDesk(remote.desk, remote.at);
+        else if (howMany(mine) && arrangement(mine) !== arrangement(remote.desk)) await keepPast({ at: savedAt, desk: mine }, 0);
+      } else if (howMany(mine)) unsent ||= { at: savedAt || Date.now(), desk: mine };
+    } catch { /* the next change tries again */ }
+    synced = true;
+    flush();
+  }
+
+  // Puts another desktop in the place of the one this window holds.
+  function replaceDesk(data, at = Date.now()) {
+    pick([]);
+    closeAssist();
+    hidePopup();
+    for (const n of S.notes) n.el.remove();
+    S.notes = [];
+    for (const w of [...termWins()]) remove(w);
+    const open = S.wins.slice(); // the panels
+    pendingPanels.clear();
+    const on = readDesk({ ...data, geo: { ...S.geo, ...data.geo } });
+    for (const w of open) {
+      const d = pendingPanels.get(w.kind);
+      if (!d) { close(w); continue; }
+      pendingPanels.delete(w.kind);
+      Object.assign(w, { x: d.r[0], y: d.r[1], w: d.r[2], h: d.r[3], at: atOf(d), snap: d.s, max: !!d.m, min: !!d.n, rolled: !!d.u });
+    }
+    savedAt = at;
+    if (!S.on) S.wanted = on;
+    if (!S.on && on && !mobile.matches) enable({ fromSplit: false });
+    if (S.on) {
+      if (listed) { reopenPanels(); onList(); }
+      showCamera(false);
+      commit({ focus: true, delay: 30 });
+    }
+    lastData = JSON.stringify(deskData());
+    winStorage('wt.desk', JSON.stringify({ ...deskData(), at }));
+  }
+
+  async function showPast(x, y) {
+    let past;
+    try { await flush(); past = await readPast(); }
+    catch { toast('The earlier layouts could not be read.'); return; }
+    const two = (n) => String(n).padStart(2, '0');
+    const now = arrangement(deskData());
+    const items = past.filter((p) => arrangement(p.desk) !== now).slice(0, 24).map((p) => {
+      const d = new Date(p.at);
+      const wins = p.desk.wins?.length || 0, texts = p.desk.notes || [];
+      const names = texts.map((n) => String(n.t).split('\n')[0]).join(', ').slice(0, 40);
+      const label = `${two(d.getDate())}/${two(d.getMonth() + 1)} ${two(d.getHours())}:${two(d.getMinutes())} · ${wins} window${wins === 1 ? '' : 's'}${names ? ` · ${names}` : ''}`;
+      return [label, () => bringBack(p)];
+    });
+    if (!items.length) { toast('No earlier layout yet: they are kept as you change the desktop.'); return; }
+    openMenu(items, x, y);
+  }
+  function bringBack(p) {
+    touched = Date.now();
+    const keep = deskData(); // what is on screen now stays available
+    sending = sending.then(() => keepPast({ at: Date.now(), desk: keep }, 0)).catch(() => {});
+    replaceDesk({ ...p.desk, on: true });
+    lastData = '';
+    saveNow();
   }
   const savedWin = (w) => ({ k: w.kind, t: w.tabId, g: w.gid, r: [w.x, w.y, w.w, w.h].map(Math.round), a: [w.at.x, w.at.y], s: w.snap, m: w.max, n: w.min, u: w.rolled, z: w.z });
   function save() { if (!saveTimer) saveTimer = setTimeout(saveNow, 200); }
@@ -1633,6 +1869,7 @@ window.Desk = (() => {
   function tile() {
     const list = arranging();
     if (!list.length) return;
+    keepNext = true;
     const { W, H } = size();
     const cols = Math.ceil(Math.sqrt(list.length * (W / Math.max(1, H)) / 1.6)) || 1;
     const rows = Math.ceil(list.length / cols);
@@ -1652,6 +1889,7 @@ window.Desk = (() => {
 
   function cascade() {
     const list = arranging().reverse();
+    keepNext = list.length > 0;
     const { W, H } = size();
     const at = useScreen();
     list.forEach((w, i) => {
@@ -1974,7 +2212,7 @@ window.Desk = (() => {
     bar.setAttribute('aria-label', 'Taskbar');
     const arrange = button('tb-btn', icon('arrange'), 'Arrange windows', (e) => {
       const r = e.currentTarget.getBoundingClientRect();
-      openMenu([['Tile windows', tile], ['Cascade', cascade], ['Show desktop', showDesktop], null, ['Leave window mode', toggle]], r.left, r.top - 170);
+      openMenu([['Tile windows', tile], ['Cascade', cascade], ['Show desktop', showDesktop], null, ['Earlier layouts…', () => showPast(r.left, r.top - 420)], null, ['Leave window mode', toggle]], r.left, r.top - 210);
     });
     const zooming = el('div', 'tb-zoom');
     zoomBtn = button('tb-pct', '100%', 'Zoom, and the places with a text', (e) => {
@@ -2024,7 +2262,7 @@ window.Desk = (() => {
       e.preventDefault();
       const { px, py } = pointer(e);
       const p = toWorld(px, py);
-      openMenu([['Write a text here', () => addNote(p)], ['Show everything', fitAll], null, ['Tile windows', tile], ['Cascade', cascade], ['Show desktop', showDesktop], null, ['Leave window mode', toggle]], e.clientX, e.clientY);
+      openMenu([['Write a text here', () => addNote(p)], ['Show everything', fitAll], null, ['Tile windows', tile], ['Cascade', cascade], ['Show desktop', showDesktop], null, ['Earlier layouts…', () => showPast(e.clientX, e.clientY)], null, ['Leave window mode', toggle]], e.clientX, e.clientY);
     });
     bindCanvas();
 
@@ -2196,7 +2434,11 @@ window.Desk = (() => {
   function load() {
     let saved = null;
     try { saved = JSON.parse(winStorage('wt.desk') || 'null'); } catch { /* none */ }
-    if (!saved || typeof saved !== 'object') return false;
+    return saved && typeof saved === 'object' ? saved : null;
+  }
+
+  // Makes the windows and texts of a saved desktop; says whether window mode was on.
+  function readDesk(saved) {
     S.geo = saved.geo && typeof saved.geo === 'object' ? saved.geo : {};
     if (Array.isArray(saved.cam) && saved.cam.every(Number.isFinite)) Object.assign(cam, { x: saved.cam[0], y: saved.cam[1], z: clamp(saved.cam[2], MIN_Z, 1) });
     for (const n of Array.isArray(saved.notes) ? saved.notes.slice(0, 200) : []) {
@@ -2217,9 +2459,20 @@ window.Desk = (() => {
   }
 
   build();
-  S.wanted = load();
+  let own = false; // this window has a desktop of its own (it was reloaded), not just the browser's latest
+  try { own = sessionStorage.getItem('wt.desk') !== null; } catch { /* private mode */ }
+  const loaded = load();
+  S.wanted = loaded ? readDesk(loaded) : false;
+  savedAt = loaded?.at || 0;
+  lastData = JSON.stringify(deskData());
+  for (const type of ['pointerdown', 'pointerup', 'keydown', 'wheel']) window.addEventListener(type, () => { touched = Date.now(); }, { capture: true, passive: true });
   for (const b of document.querySelectorAll('.desk-btn')) b.addEventListener('click', toggle);
-  window.addEventListener('pagehide', saveNow);
+  window.addEventListener('pagehide', () => {
+    saveNow();
+    // The page is going: one request that outlives it.
+    if (synced && unsent) files('PUT', '/write', putBody(STORE, unsent), true).catch(() => {});
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { saveNow(); flush(); } });
   mobile.addEventListener('change', () => {
     if (mobile.matches) disable({ keepWanted: S.on || S.wanted });
     else if (S.wanted) { enable({ fromSplit: false }); reopenPanels(); }
@@ -2230,7 +2483,10 @@ window.Desk = (() => {
   const api = {
     on: () => S.on,
     apply, shownTabs, hostFor, place, sync, onList, dragStart, dragEnd, openSaved, apps, probeReply, toggle, renderers,
-    start() { if (S.wanted && !mobile.matches) enable({ fromSplit: false }); },
+    start() {
+      if (S.wanted && !mobile.matches) enable({ fromSplit: false });
+      syncStore(own, loaded);
+    },
   };
   return api;
 })();

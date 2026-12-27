@@ -254,10 +254,11 @@ body.desk-busy, body.desk-busy * { user-select: none !important; -webkit-user-se
 .desk-menu {
   position: fixed; z-index: 150; min-width: 180px; padding: 5px; background: var(--panel-2); border: 1px solid #3a4656;
   border-radius: 9px; box-shadow: 0 14px 40px rgba(0, 0, 0, .55); display: flex; flex-direction: column;
+  max-height: calc(100vh - 16px); overflow-y: auto;
 }
 .desk-menu[hidden] { display: none; }
 .desk-menu hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
-.dm-item { border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; padding: 6px 10px; cursor: pointer; }
+.dm-item { flex: none; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; padding: 6px 10px; cursor: pointer; }
 .dm-item:hover, .dm-item:focus-visible { background: rgba(95, 179, 255, .18); outline: none; }
 
 /* ---------- the rest of the page in window mode ---------- */

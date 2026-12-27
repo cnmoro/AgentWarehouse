@@ -251,8 +251,9 @@ Not offered on phones.
   zones. The same layouts show when the pointer rests on the maximise button.
   After snapping, the free area offers the other windows, and dragging the line
   between two snapped windows resizes both.
-- **The desktop has no edges.** Drag its background (or hold **Caps Lock** and
-  drag anywhere, or drag with the middle button) to move the view; Ctrl+wheel or
+- **The desktop has no edges.** Drag with the **middle button** from anywhere
+  (over a terminal too), drag the background, or hold **Caps Lock** and drag, to
+  move the view; Ctrl+wheel or
   pinching zooms out to 10% (also Alt+Shift+- and =, Alt+Shift+0 for 100%,
   Alt+Shift+9 to show everything). What is out of view is not rendered. A window
   chosen in the sidebar or the taskbar is brought into view.
@@ -286,7 +287,11 @@ Not offered on phones.
 - A **saved layout** opens as snapped windows, with the other windows minimised.
 
 Each browser window keeps its own desktop (windows, texts, view) and gets it back
-on reload. Leaving window mode returns to the split panes as they were.
+on reload. The one last changed is also saved on the server, in
+`~/.agent-warehouse/desktop-<port>.json` of the account running it, so another
+browser or address opens with it. Earlier arrangements are kept beside it:
+**Earlier layouts…** (the arrange button, or a right click on the background)
+brings one back. Leaving window mode returns to the split panes as they were.
 
 ### Files
 
