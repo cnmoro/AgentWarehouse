@@ -18,7 +18,8 @@ window.Desk = (() => {
   const CORNER = 100;  // and how close to a corner along that edge it takes a quarter
   const MIN_Z = 0.1;   // how far out the view zooms
   const GAP = 8;       // between windows that align with each other, zoomed out
-  const GL_MAX = 12;   // terminals drawn by the GPU at once (browsers lose contexts past ~16)
+  const GL_MAX = 12;
+  const FAR = 0.6; // below this zoom the text is too small to read: terminals are pictures   // terminals drawn by the GPU at once (browsers lose contexts past ~16)
   const MIN = { term: [260, 130], files: [420, 260], vnc: [320, 220], teams: [420, 300], ssh: [340, 260] };
   const SIZE = { term: [0.56, 0.66], files: [0.68, 0.76], vnc: [0.74, 0.8], teams: [0.68, 0.78], ssh: [0.5, 0.68] };
   const PANEL_NAMES = { files: 'Files', vnc: 'Desktop', teams: 'Teams', ssh: 'SSH' };
@@ -177,10 +178,12 @@ window.Desk = (() => {
   }
 
   function raise(w) {
+    if (w.still) setStill(w, false); // about to get the keyboard: its terminal must be there
     if (S.focus === w && w.z === S.z) return;
     if (w.z !== S.z) w.z = ++S.z;
     S.focus = w;
-    if (w.culled) { w.culled = false; w.el.classList.remove('culled'); renderers(); }
+    if (w.culled) { w.culled = false; w.el.classList.remove('culled'); }
+    renderers();
     if (S.z > 5000) { // z-indexes are kept small
       S.z = 0;
       for (const x of byTop(S.wins).reverse()) { x.z = ++S.z; x.el.style.zIndex = x.z; }
@@ -266,16 +269,17 @@ window.Desk = (() => {
       if (off !== n.el.classList.contains('culled')) n.el.classList.toggle('culled', off);
     }
     lostBtn.hidden = !any || seen;
-    if (changed) renderers();
+    return changed;
   }
 
   function paintBadge(w) {
-    if (cam.z >= 0.6 || w.culled || w.min) return;
+    if (cam.z >= FAR || w.culled || w.min) return;
     const r = rectOf(w);
     // The same size on screen however far, but never wider than its window.
     w.badge.style.transform = `translate(-50%, -50%) scale(${Math.min(1 / cam.z, r.w / Math.max(1, w.badge.offsetWidth + 24))})`;
   }
 
+  let paintedZ = 0;
   function showCamera(moving = false) {
     if (!S.on) return;
     const rest = !moving && cam.z === 1;
@@ -291,16 +295,20 @@ window.Desk = (() => {
     world.style.transform = rest ? '' : `translate3d(${(origin.x - cam.x) * cam.z}px, ${(origin.y - cam.y) * cam.z}px, 0) scale(${cam.z})`;
     world.classList.toggle('moving', moving);
     world.classList.toggle('far', cam.z < 1);
-    world.classList.toggle('tiny', cam.z < 0.6);
+    world.classList.toggle('tiny', cam.z < FAR);
     let step = 28;
     while (step * cam.z < 18) step *= 2;
     const g = step * cam.z;
     grid.style.backgroundSize = `${g}px ${g}px`;
     grid.style.transform = `translate3d(${mod(120 - cam.x * cam.z, g)}px, ${mod(120 - cam.y * cam.z, g)}px, 0)`;
     if (moving) { closeAssist(); hideFlyout(); hidePopup(); }
-    cull();
-    for (const w of S.wins) paintBadge(w);
-    for (const n of S.notes) scaleNote(n);
+    // Dragging moves the view only: what depends on the zoom is left alone.
+    if (cull() || cam.z !== paintedZ || !moving) {
+      paintedZ = cam.z;
+      for (const w of S.wins) paintBadge(w);
+      for (const n of S.notes) scaleNote(n);
+      renderers();
+    }
     placeLabelBar();
     zoomBtn.textContent = `${Math.round(cam.z * 100)}%`;
   }
@@ -970,30 +978,161 @@ window.Desk = (() => {
       if (!v) v = createView(id);
       if (!v.attached) attachView(v);
       if (v.el.parentElement !== w.body) { v.el.style.cssText = ''; w.body.append(v.el); }
-      if (!v.el.classList.contains('visible')) { showView(v); state.activity.delete(id); probe(w); }
+      if (!v.el.classList.contains('visible')) { v.el.classList.add('visible'); state.activity.delete(id); probe(w); }
     }
     cull();
     renderers();
   }
 
-  // The GPU renderer only for what is in view, the front ones first; one that left the view keeps it a few seconds,
-  // so going back and forth costs nothing.
-  let glTimer = null;
+  // ------------------------------------------------------------------ how each terminal is drawn
+  // Live (with a GPU renderer) only where that is worth it: in view, near enough to read, at most GL_MAX of them. The
+  // others show a picture of their screen, drawn again when they print. A renderer is made only while the view is at
+  // rest (making one takes long enough to freeze a drag) and kept until another needs its place: browsers allow about
+  // 16 and drop the oldest past that.
+  let glTimer = null, useSeq = 0;
+  const viewOf = (w) => state.views.get(w.tabId);
+  const needsRenderer = (w) => { const v = viewOf(w); return !!v && !v.webgl && !v.plainRenderer && !v.noGl; };
+  const busy = () => !!goal || world.classList.contains('moving') || document.body.classList.contains('desk-busy');
+
+  function liveWins() {
+    const seen = byTop(termWins().filter((w) => !w.min && !w.rolled && !w.culled && exists(w)));
+    const front = seen.includes(S.focus) ? S.focus : null;
+    if (cam.z < FAR) return new Set(front ? [front] : []);
+    return new Set((front ? [front, ...seen.filter((w) => w !== front)] : seen).slice(0, GL_MAX));
+  }
+
   function renderers() {
     if (!S.on) return;
     clearTimeout(glTimer);
-    const shown = termWins().filter((w) => !w.min && !w.rolled && exists(w));
-    const drawn = new Set(byTop(shown.filter((w) => !w.culled)).slice(0, GL_MAX));
-    const settle = () => {
-      for (const w of shown) {
-        const v = state.views.get(w.tabId);
-        if (v && !drawn.has(w)) setWebgl(v, false);
+    const live = liveWins();
+    for (const w of termWins()) {
+      const v = viewOf(w);
+      if (live.has(w) && v) v.usedAt = ++useSeq;
+      // The front one has the keyboard: it is live even while its renderer is still to be made.
+      setStill(w, !(live.has(w) && (w === S.focus || !needsRenderer(w))));
+    }
+    if ([...live].some(needsRenderer)) glTimer = setTimeout(makeRenderers, 120);
+  }
+
+  // One at a time, so the page keeps answering.
+  function makeRenderers() {
+    if (!S.on) return;
+    if (busy()) { glTimer = setTimeout(makeRenderers, 200); return; }
+    const live = liveWins();
+    const w = [...live].find(needsRenderer);
+    if (!w) return;
+    const v = viewOf(w);
+    const loaded = [...state.views.values()].filter((x) => x.webgl);
+    if (loaded.length >= GL_MAX) {
+      const keep = new Set([...live].map(viewOf));
+      const old = loaded.filter((x) => !keep.has(x)).sort((a, b) => (a.usedAt || 0) - (b.usedAt || 0));
+      for (const x of old.slice(0, loaded.length - GL_MAX + 1)) setWebgl(x, false);
+    }
+    setWebgl(v, true);
+    if (!v.webgl && !v.plainRenderer) v.noGl = true; // no GPU to be had: the plain renderer draws it
+    setStill(w, false);
+    glTimer = setTimeout(makeRenderers, 30);
+  }
+
+  function setStill(w, still) {
+    if (w.still !== still) {
+      w.still = still;
+      w.el.classList.toggle('still', still);
+    }
+    if (still && !w.culled && !w.min && (!w.pic || w.picOf !== viewOf(w))) drawSoon(w);
+  }
+
+  const toDraw = new Set();
+  let drawFrame = 0;
+  function drawSoon(w) {
+    toDraw.add(w);
+    if (!drawFrame) drawFrame = requestAnimationFrame(drawSome);
+  }
+  function drawSome() {
+    drawFrame = 0;
+    let done = 0;
+    for (const w of toDraw) {
+      toDraw.delete(w);
+      if (!S.wins.includes(w) || !w.still || w.culled || w.min) continue;
+      draw(w);
+      if (++done >= 3) break;
+    }
+    if (toDraw.size) drawFrame = requestAnimationFrame(drawSome);
+  }
+
+  const ANSI = ['#2e3436', '#cc0000', '#4e9a06', '#c4a000', '#3465a4', '#75507b', '#06989a', '#d3d7cf', '#555753', '#ef2929', '#8ae234', '#fce94f', '#729fcf', '#ad7fa8', '#34e2e2', '#eeeeec'];
+  const ANSI_NAMES = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white', 'brightBlack', 'brightRed', 'brightGreen', 'brightYellow', 'brightBlue', 'brightMagenta', 'brightCyan', 'brightWhite'];
+  const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
+  function indexed(i, theme) {
+    if (i < 16) return theme[ANSI_NAMES[i]] || ANSI[i];
+    if (i >= 232) return hex((8 + 10 * (i - 232)) * 0x10101);
+    const step = [0, 95, 135, 175, 215, 255], n = i - 16;
+    return hex(step[Math.floor(n / 36)] * 65536 + step[Math.floor(n / 6) % 6] * 256 + step[n % 6]);
+  }
+
+  // The picture: what the screen holds, in its colours. It costs a few milliseconds and nothing while the view moves.
+  function draw(w) {
+    const v = viewOf(w);
+    const W = w.body.clientWidth, H = w.body.clientHeight;
+    if (!v || !W || !H) return;
+    const term = v.term, theme = term.options.theme || {};
+    if (!w.pic) { w.pic = el('canvas', 'dw-still'); w.body.append(w.pic); }
+    if (w.pic.width !== W || w.pic.height !== H) { w.pic.width = W; w.pic.height = H; }
+    w.picOf = v;
+    v.printed = false;
+    v.printHook ||= term.onWriteParsed(() => { v.printed = true; });
+    const cell = term._core?._renderService?.dimensions?.css?.cell;
+    const cw = cell?.width || (W - 10) / term.cols, ch = cell?.height || (H - 8) / term.rows;
+    const bg = theme.background || '#000000', fg = theme.foreground || '#ffffff';
+    const c = w.pic.getContext('2d', { alpha: false });
+    c.fillStyle = bg;
+    c.fillRect(0, 0, W, H);
+    c.textBaseline = 'middle';
+    c.textRendering = 'optimizeSpeed'; // no ligatures: each character stays on its column, as in the terminal
+    const font = `${term.options.fontSize}px ${term.options.fontFamily}`;
+    const buf = term.buffer.active, at = buf.getNullCell();
+    for (let y = 0; y < term.rows; y++) {
+      const line = buf.getLine(buf.viewportY + y);
+      if (!line) continue;
+      const top = 6 + y * ch;
+      let text = '', from = 0, ink = fg, bold = false;
+      const put = () => {
+        if (!text) return;
+        c.font = bold ? `bold ${font}` : font;
+        c.fillStyle = ink;
+        c.fillText(text, 8 + from * cw, top + ch / 2);
+        text = '';
+      };
+      for (let x = 0; x < term.cols; x++) {
+        if (!line.getCell(x, at)) break;
+        const wide = at.getWidth();
+        if (!wide) continue;
+        let front = at.isFgDefault() ? fg : at.isFgRGB() ? hex(at.getFgColor()) : indexed(at.getFgColor() + (at.isBold() && at.getFgColor() < 8 ? 8 : 0), theme);
+        let back = at.isBgDefault() ? null : at.isBgRGB() ? hex(at.getBgColor()) : indexed(at.getBgColor(), theme);
+        if (at.isInverse()) [front, back] = [back || bg, front];
+        if (back) { c.fillStyle = back; c.fillRect(8 + x * cw, top, cw * wide + 0.5, ch + 0.5); }
+        const char = at.getChars();
+        // A run is one word in one ink, so that it starts exactly on its column.
+        if (!char || char === ' ') { put(); continue; }
+        const heavy = !!at.isBold();
+        if (text && (front !== ink || heavy !== bold)) put();
+        if (!text) { from = x; ink = front; bold = heavy; }
+        text += char;
+        if (wide > 1) put();
       }
-    };
-    const loaded = [...state.views.values()].filter((v) => v.webgl).length;
-    const coming = [...drawn].filter((w) => !state.views.get(w.tabId)?.webgl).length;
-    if (loaded + coming > GL_MAX) settle(); else glTimer = setTimeout(settle, 4000);
-    for (const w of drawn) { const v = state.views.get(w.tabId); if (v && v.el.classList.contains('visible')) setWebgl(v, true); }
+      put();
+    }
+  }
+  // Pictures follow what is printed, at an easy pace.
+  setInterval(() => {
+    if (!S.on || document.hidden || busy()) return;
+    for (const w of termWins()) if (w.still && !w.culled && !w.min && viewOf(w)?.printed) drawSoon(w);
+  }, 1500);
+
+  // The renderers were dropped (after a sleep): pictures and renderers are made again.
+  function redraw() {
+    for (const w of termWins()) w.picOf = null;
+    renderers();
   }
 
   const shownTabs = () => S.wins.filter((w) => w.kind === 'term' && !w.min && !w.rolled && exists(w)).map((w) => w.tabId);
@@ -1111,6 +1250,7 @@ window.Desk = (() => {
     S.wins.splice(i, 1);
     S.picked.delete(w);
     if (w.kind === 'term') {
+      w.pic?.remove();
       for (const child of [...w.body.children]) { child.classList.remove('visible'); termsEl.append(child); }
     }
     w.el.remove();
@@ -2412,8 +2552,10 @@ window.Desk = (() => {
     markButtons();
     barKey = null;
     relayout();
-    // A terminal that was out of view had given up its GPU renderer.
+    // The split view draws what it shows; the others give their renderers back.
     clearTimeout(glTimer);
+    for (const w of S.wins) { w.still = false; w.el.classList.remove('still'); }
+    for (const v of state.views.values()) if (!v.el.classList.contains('visible')) setWebgl(v, false);
     for (const v of state.views.values()) if (v.el.classList.contains('visible')) setWebgl(v, true);
     saveNow();
   }
@@ -2482,7 +2624,7 @@ window.Desk = (() => {
 
   const api = {
     on: () => S.on,
-    apply, shownTabs, hostFor, place, sync, onList, dragStart, dragEnd, openSaved, apps, probeReply, toggle, renderers,
+    apply, shownTabs, hostFor, place, sync, onList, dragStart, dragEnd, openSaved, apps, probeReply, toggle, renderers, redraw,
     start() {
       if (S.wanted && !mobile.matches) enable({ fromSplit: false });
       syncStore(own, loaded);

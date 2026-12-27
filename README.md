@@ -255,7 +255,9 @@ Not offered on phones.
   (over a terminal too), drag the background, or hold **Caps Lock** and drag, to
   move the view; Ctrl+wheel or
   pinching zooms out to 10% (also Alt+Shift+- and =, Alt+Shift+0 for 100%,
-  Alt+Shift+9 to show everything). What is out of view is not rendered. A window
+  Alt+Shift+9 to show everything). What is out of view is not rendered.
+  Below 60% zoom, and past twelve terminals at once, windows show a picture of
+  their screen, refreshed as they print, so dragging stays smooth. A window
   chosen in the sidebar or the taskbar is brought into view.
 - **Snapping and the view:** at 100% windows snap to the view as in Windows 11 and
   stay in that place on the desktop, so each place you arrange is a screen you can

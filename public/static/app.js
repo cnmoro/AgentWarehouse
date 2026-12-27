@@ -812,7 +812,7 @@ function disposeView(id) {
   if (v.frozen) clearTimeout(v.frozen.timer); // a snapshot replaces what was held
   // A blinking cursor's timer keeps a disposed terminal alive; stop it first.
   v.term.options.cursorBlink = false;
-  if (v.webgl) { try { v.webgl.dispose(); } catch { /* already gone */ } }
+  dropWebgl(v);
   v.term.dispose();
   v.el.remove();
   state.views.delete(id);
@@ -820,6 +820,18 @@ function disposeView(id) {
 
 function openLink(uri) {
   if (/^https?:\/\//i.test(uri)) window.open(uri, '_blank', 'noopener,noreferrer');
+}
+
+// Disposing the addon leaves its WebGL context alive until the garbage collector gets to it, and past about 16 of
+// them the browser drops the oldest, often one on screen (white, with a broken page icon). So it is given up at once.
+function dropWebgl(view) {
+  const addon = view.webgl;
+  if (!addon) return;
+  view.webgl = null;
+  let gl = null;
+  try { gl = addon._renderer._gl; } catch { /* another version of the addon */ }
+  try { addon.dispose(); } catch { /* already gone */ }
+  try { gl?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* lost already */ }
 }
 
 // Browsers cap live WebGL contexts (~16): the terminals on screen and the few kept loaded (KEEP_TABS) have one, the
@@ -837,7 +849,7 @@ function setWebgl(view, on) {
   if (on && !view.webgl && !view.plainRenderer) {
     try {
       const addon = new WebglAddon.WebglAddon();
-      addon.onContextLoss(() => { addon.dispose(); view.webgl = null; });
+      addon.onContextLoss(() => { if (view.webgl === addon) dropWebgl(view); window.Desk?.renderers(); });
       const pages = [];
       addon.onAddTextureAtlasCanvas(() => {
         const now = Date.now();
@@ -846,16 +858,13 @@ function setWebgl(view, on) {
         if (pages.length >= SWITCH_PAGES && view.webgl === addon) {
           view.plainRenderer = true;
           // Not inside the event that is still being delivered.
-          setTimeout(() => { if (view.webgl === addon) { addon.dispose(); view.webgl = null; } }, 0);
+          setTimeout(() => { if (view.webgl === addon) dropWebgl(view); }, 0);
         }
       });
       view.term.loadAddon(addon);
       view.webgl = addon;
     } catch { /* falls back to the DOM renderer */ }
-  } else if (!on && view.webgl) {
-    view.webgl.dispose();
-    view.webgl = null;
-  }
+  } else if (!on) dropWebgl(view);
 }
 
 // A GPU can drop what the renderer keeps its glyphs in (the machine slept, the browser stayed minimised for hours)
@@ -863,12 +872,12 @@ function setWebgl(view, on) {
 // renderers are built anew on coming back. All go first: the glyph cache they share leaves with the last of them.
 function rebuildRenderers() {
   const all = [...state.views.values()];
-  for (const v of all) if (v.webgl) { try { setWebgl(v, false); } catch { v.webgl = null; } }
+  for (const v of all) { dropWebgl(v); v.noGl = false; }
   for (const v of all) {
-    if (v.el.classList.contains('visible')) setWebgl(v, true);
+    if (!deskOn() && v.el.classList.contains('visible')) setWebgl(v, true);
     v.term.refresh(0, v.term.rows - 1);
   }
-  if (window.Desk) window.Desk.renderers();
+  if (window.Desk) window.Desk.redraw();
 }
 const AWAY_MS = 30000; // away this long, or asleep, and the renderers are not trusted
 let awaySince = 0, beat = Date.now();
@@ -947,7 +956,7 @@ function flushAck(v) {
 
 function showView(v) {
   v.el.classList.add('visible');
-  setWebgl(v, true);
+  if (!deskOn()) setWebgl(v, true); // in window mode the desktop decides what is drawn how
 }
 
 function onSnapshot({ id, d, seq, cols, rows, more }) {

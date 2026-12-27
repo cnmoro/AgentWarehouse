@@ -35,6 +35,10 @@
 
 /* Out of view: skipped by the browser (the window keeps its size). */
 .dw.culled { content-visibility: hidden; visibility: hidden; }
+/* A terminal shown as a picture of its screen (see desk.js). */
+.dw-still { position: absolute; left: 0; top: 0; display: none; pointer-events: none; }
+.dw.still .dw-still { display: block; }
+.dw.still .dw-body > .term { visibility: hidden; content-visibility: hidden; }
 
 /* Zoomed out, a window is something to move and to go to: a sheet over its contents takes the pointer. */
 .desk-world.far .dw-body { isolation: isolate; cursor: grab; }
