@@ -20,9 +20,9 @@ def reply(obj):
 
 
 try:
-    from soda_stt import SodaRecognizer
+    from faster_tinyasr import Recognizer
 
-    rec = SodaRecognizer.for_locale(locale)
+    rec = Recognizer(locale.split("-")[0])  # "pt" or "en", the languages it has
 except Exception as e:  # noqa: BLE001
     reply({"fatal": f"{type(e).__name__}: {e}"})
     sys.exit(1)
@@ -37,7 +37,7 @@ for line in sys.stdin:
     except ValueError:
         continue
     try:
-        text = rec.transcribe(req["path"], fast=False)
-        reply({"id": req.get("id"), "text": " ".join(str(text or "").split())})
+        text = rec.transcribe(req["path"]).text
+        reply({"id": req.get("id"), "text": " ".join(text.split())})
     except Exception as e:  # noqa: BLE001
         reply({"id": req.get("id"), "error": f"{type(e).__name__}: {e}"})

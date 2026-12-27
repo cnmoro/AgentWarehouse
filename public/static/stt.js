@@ -2,7 +2,7 @@
 // Dictation button (bottom right of the terminals): hold, speak, release. The
 // recording goes to /api/stt/transcribe and the text is typed into the tab that
 // was on screen when the button was pressed, or into the Notes pad (notes.js)
-// when that was open. Needs a server with soda-stt
+// when that was open. Needs a server with faster-tinyasr
 // installed (the button does not show otherwise) and a page the browser
 // treats as secure (HTTPS or localhost), because that is when it allows the
 // microphone.

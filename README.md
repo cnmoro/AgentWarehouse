@@ -71,7 +71,7 @@ This is the manual version of what [INSTALL.md](INSTALL.md) has an agent do.
 | **Desktop (VNC)** | a VNC server running as the same user, such as TigerVNC's `Xvnc`, with a desktop session | `tigervnc-standalone-server tigervnc-common tigervnc-tools` plus a desktop (`xfce4`, `dbus-x11`) |
 | Explorer thumbnails of videos and images, and the Desktop's **Fluid** mode | `ffmpeg` (with `x11grab` and `libx264`; `libvpx-vp9` adds the VP9 choice; `STREAM_NVENC=1` uses an NVIDIA GPU's `h264_nvenc` for H.264, but its streams make some browsers' GPU decoders add lag) | `ffmpeg` |
 | **Teams** (the agents' tools: `at`, its hook and MCP server) | Python 3.8+ (standard library only) | `python3` |
-| **Dictation** (microphone button) | [soda-stt](https://pypi.org/project/soda-stt/) in a Python 3.12+ virtual environment named `.venv-stt` in the project folder, and `ffmpeg` | `python3.12-venv` (or `uv`) |
+| **Dictation** (microphone button) | [faster-tinyasr](https://github.com/cnmoro/faster-tinyasr) in a Python 3.9+ virtual environment named `.venv-stt` in the project folder, and `ffmpeg` | `python3-venv` |
 | **Pasted images**, OCR | [faster-paddle](https://github.com/cnmoro/faster-paddle) in a Python virtual environment named `.venv-ocr` in the project folder | `python3-venv` |
 | **Pasted images**, prompt to a model | an [OpenRouter](https://openrouter.ai) API key in `.env` (`OPENROUTER_API_KEY`) | — |
 | Explorer "Trash" | `gio` | `libglib2.0-bin` (usually already there) |
@@ -317,13 +317,13 @@ Resizing needs a VNC server that supports it (TigerVNC's `Xvnc` does).
 
 ### Dictation
 
-A round microphone button sits at the bottom right of the terminals. **Hold it, speak, let go**: the recording is transcribed on the server and the text is typed into the tab that was on screen (it is not sent with Enter, so you can read and fix it first). While the [Notes](#notes) pad is open (not rolled up), the text goes into the pad instead, at its cursor. Recognition is Chrome's offline speech engine through [soda-stt](https://pypi.org/project/soda-stt/); nothing leaves the machine. The language is `pt-BR`; set `STT_LOCALE` in `.env` for another one the package carries. The button shows only when the server has the engine:
+A round microphone button sits at the bottom right of the terminals. **Hold it, speak, let go**: the recording is transcribed on the server and the text is typed into the tab that was on screen (it is not sent with Enter, so you can read and fix it first). While the [Notes](#notes) pad is open (not rolled up), the text goes into the pad instead, at its cursor. Recognition is [faster-tinyasr](https://github.com/cnmoro/faster-tinyasr), on the CPU; nothing leaves the machine. The language is Portuguese (`pt-BR`); set `STT_LOCALE=en-US` in `.env` for English, the only other one it has. The button shows only when the server has the engine:
 
 ```sh
-python3.12 -m venv .venv-stt && .venv-stt/bin/pip install soda-stt   # about 200 MB, with the pt-BR model; needs ffmpeg
+python3 -m venv .venv-stt && .venv-stt/bin/pip install faster-tinyasr   # the models come inside; needs ffmpeg
 ```
 
-(`STT_PYTHON` points at another interpreter that has soda-stt.) The engine starts on first use and stops after five idle minutes. Browsers only allow the microphone on **HTTPS** or on `localhost`, so over plain `http://` on the Tailscale or home-network address the button explains that instead of recording; see [HTTPS with `tailscale serve`](#https-with-tailscale-serve-recommended). On a phone, holding the button also works by touch.
+(`STT_PYTHON` points at another interpreter that has faster-tinyasr.) The engine starts on first use and stops after five idle minutes. Browsers only allow the microphone on **HTTPS** or on `localhost`, so over plain `http://` on the Tailscale or home-network address the button explains that instead of recording; see [HTTPS with `tailscale serve`](#https-with-tailscale-serve-recommended). On a phone, holding the button also works by touch.
 
 ### Pasted images
 
