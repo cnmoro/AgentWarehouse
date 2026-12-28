@@ -894,11 +894,36 @@ setInterval(() => {
   beat = now;
 }, 5000);
 
+// The cell the GPU renderer draws, in the screen's own pixels (its formulas: whole pixels). The DOM renderer's cell
+// is a little wider (8.4 against 8 px), enough for four columns in eighty.
+function gpuCell(term) {
+  const size = term._core?._charSizeService, dpr = window.devicePixelRatio || 1;
+  if (!size?.width || !size?.height) return null;
+  const { lineHeight, letterSpacing } = term.options;
+  const charW = Math.floor(size.width * dpr), charH = Math.ceil(size.height * dpr);
+  const h = Math.floor(charH * lineHeight);
+  return { dpr, w: charW + Math.round(letterSpacing), h, charH, top: lineHeight === 1 ? 0 : Math.round((h - charH) / 2), left: Math.floor(letterSpacing / 2) };
+}
+
+// The fit addon's sum with the GPU cell, for a window that is without its renderer for the moment (only some have
+// one, see desk.js): the terminal keeps its size when the renderer comes and goes.
+function gpuFit(v) {
+  const cell = gpuCell(v.term), el = v.term.element;
+  if (!cell || !el?.parentElement) return null;
+  const outer = getComputedStyle(el.parentElement), own = getComputedStyle(el);
+  const px = (style, name) => parseInt(style.getPropertyValue(name), 10) || 0;
+  const bar = v.term.options.scrollback === 0 ? 0 : v.term.options.overviewRuler?.width || 14;
+  const width = px(outer, 'width') - px(own, 'padding-left') - px(own, 'padding-right') - bar;
+  const height = px(outer, 'height') - px(own, 'padding-top') - px(own, 'padding-bottom');
+  if (width <= 0 || height <= 0) return null;
+  return { cols: Math.floor(width / (cell.w / cell.dpr)), rows: Math.floor(height / (cell.h / cell.dpr)) };
+}
+
 // The server keeps terminals between 20x1 and 500x200; fit within the same
 // bounds so both sides always agree on the size (a narrower window clips).
 function fittedSize(v) {
   let dims;
-  try { dims = v.fit.proposeDimensions(); } catch { return null; }
+  try { dims = window.Desk?.on() && !v.webgl && !v.plainRenderer && !v.noGl ? gpuFit(v) : v.fit.proposeDimensions(); } catch { return null; }
   if (!dims || !(dims.cols > 0) || !(dims.rows > 0)) return null;
   return { cols: Math.max(20, Math.min(500, dims.cols)), rows: Math.max(1, Math.min(200, dims.rows)) };
 }

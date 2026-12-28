@@ -1,5 +1,5 @@
 'use strict';
-/* global createFiles, setWebgl, state, $, termsEl, mainEl, mobile, winStorage, relayout, barKey:writable, createView, attachView, showView, rememberSeen, fitActive, focusActive, activate, renderTabs, sessionOf, tabsOf, sessions, sessionLabel, closeTab, inlineRename, toast, send, layout, leavesOf, removeLeaf, applyLayout, placeTab, panelAvailable, histOpen */
+/* global createFiles, setWebgl, gpuCell, state, $, termsEl, mainEl, mobile, winStorage, relayout, barKey:writable, createView, attachView, showView, rememberSeen, fitActive, focusActive, activate, renderTabs, sessionOf, tabsOf, sessions, sessionLabel, closeTab, inlineRename, toast, send, layout, leavesOf, removeLeaf, applyLayout, placeTab, panelAvailable, histOpen */
 
 // Window mode: the middle of the page as a desktop that goes on for ever. Every session, Files, the
 // remote Desktop, Teams and SSH open as floating windows that can be moved,
@@ -1021,16 +1021,14 @@ window.Desk = (() => {
       // The front one has the keyboard: it is live even while its renderer is still to be made.
       setStill(w, !(live.has(w) && (w === S.focus || !needsRenderer(w))));
     }
+    // The one with the keyboard gets its renderer at once: drawn without it, its letters sit a little apart.
+    const front = S.focus && live.has(S.focus) && needsRenderer(S.focus) && !busy();
+    if (front) makeRenderer(S.focus, live);
     if ([...live].some(needsRenderer)) glTimer = setTimeout(makeRenderers, 120);
   }
 
-  // One at a time, so the page keeps answering.
-  function makeRenderers() {
-    if (!S.on) return;
-    if (busy()) { glTimer = setTimeout(makeRenderers, 200); return; }
-    const live = liveWins();
-    const w = [...live].find(needsRenderer);
-    if (!w) return;
+  // A renderer for this window, taking the place of the one unused for longest if there is no room.
+  function makeRenderer(w, live) {
     const v = viewOf(w);
     const loaded = [...state.views.values()].filter((x) => x.webgl);
     if (loaded.length >= GL_MAX) {
@@ -1041,6 +1039,16 @@ window.Desk = (() => {
     setWebgl(v, true);
     if (!v.webgl && !v.plainRenderer) v.noGl = true; // no GPU to be had: the plain renderer draws it
     setStill(w, false);
+  }
+
+  // One at a time, so the page keeps answering.
+  function makeRenderers() {
+    if (!S.on) return;
+    if (busy()) { glTimer = setTimeout(makeRenderers, 200); return; }
+    const live = liveWins();
+    const w = [...live].find(needsRenderer);
+    if (!w) return;
+    makeRenderer(w, live);
     glTimer = setTimeout(makeRenderers, 30);
   }
 
@@ -1049,7 +1057,7 @@ window.Desk = (() => {
       w.still = still;
       w.el.classList.toggle('still', still);
     }
-    if (still && !w.culled && !w.min && (!w.pic || w.picOf !== viewOf(w))) drawSoon(w);
+    if (still && !w.culled && !w.min && (!w.pic || w.picOf !== viewOf(w) || w.picK !== picScale())) drawSoon(w);
   }
 
   const toDraw = new Set();
@@ -1081,36 +1089,66 @@ window.Desk = (() => {
   }
 
   // The picture: what the screen holds, in its colours. It costs a few milliseconds and nothing while the view moves.
+  // It is drawn on the GPU renderer's own grid and at the screen's resolution, so that a terminal turning live once the
+  // view stops does not move. Far out, where none turns live but the front one, half the pixels will do.
+  const picScale = () => (cam.z >= FAR ? window.devicePixelRatio || 1 : 1);
+  // Lines and blocks the renderer draws itself, to fill their cells: [x, y, width, height] in cells.
+  const BLOCKS = { '█': [0, 0, 1, 1], '▀': [0, 0, 1, .5], '▄': [0, .5, 1, .5], '▌': [0, 0, .5, 1], '▐': [.5, 0, .5, 1] };
+
   function draw(w) {
     const v = viewOf(w);
     const W = w.body.clientWidth, H = w.body.clientHeight;
     if (!v || !W || !H) return;
     const term = v.term, theme = term.options.theme || {};
+    const cell = gpuCell(term);
+    if (!cell) return;
     if (!w.pic) { w.pic = el('canvas', 'dw-still'); w.body.append(w.pic); }
-    if (w.pic.width !== W || w.pic.height !== H) { w.pic.width = W; w.pic.height = H; }
+    const k = (w.picK = picScale());
+    const width = Math.round(W * k), height = Math.round(H * k);
+    if (w.pic.width !== width || w.pic.height !== height) {
+      w.pic.width = width;
+      w.pic.height = height;
+      Object.assign(w.pic.style, { width: `${W}px`, height: `${H}px` });
+    }
     w.picOf = v;
     v.printed = false;
     v.printHook ||= term.onWriteParsed(() => { v.printed = true; });
-    const cell = term._core?._renderService?.dimensions?.css?.cell;
-    const cw = cell?.width || (W - 10) / term.cols, ch = cell?.height || (H - 8) / term.rows;
+    const { dpr, w: cw, h: ch } = cell;
     const bg = theme.background || '#000000', fg = theme.foreground || '#ffffff';
     const c = w.pic.getContext('2d', { alpha: false });
+    c.setTransform(k / dpr, 0, 0, k / dpr, 0, 0); // from here on, in the screen's own pixels
     c.fillStyle = bg;
-    c.fillRect(0, 0, W, H);
-    c.textBaseline = 'middle';
+    c.fillRect(0, 0, W * dpr, H * dpr);
+    c.textBaseline = 'ideographic';
     c.textRendering = 'optimizeSpeed'; // no ligatures: each character stays on its column, as in the terminal
-    const font = `${term.options.fontSize}px ${term.options.fontFamily}`;
+    const spaced = 'letterSpacing' in c; // or every character is placed on its own
+    // Rounded down, as the renderer's canvas lands when the offset falls between two pixels.
+    const x0 = Math.floor(v.el.offsetLeft * dpr), y0 = Math.floor(v.el.offsetTop * dpr);
+    const line1 = Math.max(1, Math.round(dpr));
+    const { fontSize, fontFamily, fontWeight, fontWeightBold } = term.options;
+    const advance = new Map(); // font -> how far its own letters move the pen
+    const useFont = (bold, italic, run) => {
+      const font = `${italic ? 'italic ' : ''}${bold ? fontWeightBold : fontWeight} ${fontSize * dpr}px ${fontFamily}`;
+      c.font = font;
+      if (!spaced) return;
+      c.letterSpacing = '0px';
+      if (!run) return;
+      if (!advance.has(font)) advance.set(font, c.measureText('WWWWWWWWWW').width / 10);
+      c.letterSpacing = `${cw - advance.get(font)}px`; // so that a word lands on its columns
+    };
     const buf = term.buffer.active, at = buf.getNullCell();
     for (let y = 0; y < term.rows; y++) {
       const line = buf.getLine(buf.viewportY + y);
       if (!line) continue;
-      const top = 6 + y * ch;
-      let text = '', from = 0, ink = fg, bold = false;
+      const top = y0 + y * ch, base = top + cell.top + cell.charH;
+      let text = '', from = 0, ink = fg, bold = false, italic = false, dim = false;
       const put = () => {
         if (!text) return;
-        c.font = bold ? `bold ${font}` : font;
+        useFont(bold, italic, spaced);
         c.fillStyle = ink;
-        c.fillText(text, 8 + from * cw, top + ch / 2);
+        c.globalAlpha = dim ? 0.5 : 1;
+        c.fillText(text, x0 + from * cw + cell.left, base);
+        c.globalAlpha = 1;
         text = '';
       };
       for (let x = 0; x < term.cols; x++) {
@@ -1120,17 +1158,39 @@ window.Desk = (() => {
         let front = at.isFgDefault() ? fg : at.isFgRGB() ? hex(at.getFgColor()) : indexed(at.getFgColor() + (at.isBold() && at.getFgColor() < 8 ? 8 : 0), theme);
         let back = at.isBgDefault() ? null : at.isBgRGB() ? hex(at.getBgColor()) : indexed(at.getBgColor(), theme);
         if (at.isInverse()) [front, back] = [back || bg, front];
-        if (back) { c.fillStyle = back; c.fillRect(8 + x * cw, top, cw * wide + 0.5, ch + 0.5); }
-        const char = at.getChars();
+        const left = x0 + x * cw;
+        if (back) { c.fillStyle = back; c.fillRect(left, top, cw * wide, ch); }
+        const faint = !!at.isDim();
+        if (at.isUnderline()) { c.fillStyle = front; c.fillRect(left, top + ch - line1, cw * wide, line1); }
+        const char = at.isInvisible() ? '' : at.getChars();
         // A run is one word in one ink, so that it starts exactly on its column.
         if (!char || char === ' ') { put(); continue; }
-        const heavy = !!at.isBold();
-        if (text && (front !== ink || heavy !== bold)) put();
-        if (!text) { from = x; ink = front; bold = heavy; }
+        const block = BLOCKS[char];
+        if (block || char === '─' || char === '│') {
+          put();
+          c.fillStyle = front;
+          c.globalAlpha = faint ? 0.5 : 1;
+          if (block) c.fillRect(left + block[0] * cw, top + block[1] * ch, block[2] * cw, block[3] * ch);
+          else if (char === '─') c.fillRect(left, top + (ch >> 1), cw, line1);
+          else c.fillRect(left + (cw >> 1), top, line1, ch);
+          c.globalAlpha = 1;
+          continue;
+        }
+        const heavy = !!at.isBold(), slant = !!at.isItalic();
+        const plain = spaced && wide === 1 && char.length === 1 && char > ' ' && char <= '~';
+        if (text && (!plain || front !== ink || heavy !== bold || slant !== italic || faint !== dim)) put();
+        if (!text) { from = x; ink = front; bold = heavy; italic = slant; dim = faint; }
         text += char;
-        if (wide > 1) put();
+        if (!plain) put();
       }
       put();
+    }
+    // The cursor, as a terminal without the keyboard shows it.
+    const row = buf.baseY + buf.cursorY - buf.viewportY;
+    if (!term._core?.coreService?.isCursorHidden && row >= 0 && row < term.rows) {
+      c.strokeStyle = theme.cursor || fg;
+      c.lineWidth = line1;
+      c.strokeRect(x0 + buf.cursorX * cw + line1 / 2, y0 + row * ch + line1 / 2, cw - line1, ch - line1);
     }
   }
   // Pictures follow what is printed, at an easy pace.
