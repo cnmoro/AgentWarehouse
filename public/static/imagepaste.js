@@ -9,6 +9,7 @@
 (() => {
   const MAX_BYTES = 20 * 1024 * 1024;
   const MODE_KEY = 'wt.imagePasteMode';
+  const MD_KEY = 'wt.imagePasteMarkdown'; // '1': the OCR gives Markdown
   const WRAP_KEY = 'wt.imagePasteWrap'; // '0': long lines of the result are not wrapped
   let open = false;  // one image at a time
 
@@ -109,6 +110,9 @@
     const ask = radio('ask', 'Ask a multimodal model');
     const save = radio('save', 'Save it as a file on the server (its path, for an agent)');
     const all = { ocr, ask, save };
+    const md = h('input', { type: 'checkbox', name: 'markdown' });
+    const mdText = h('span', { text: 'As Markdown (headings, lists and tables)' });
+    const mdRow = h('label', { class: 'ip-choice ip-sub', hidden: true }, md, mdText);
     const prompt = h('textarea', { name: 'prompt', rows: 3, spellcheck: 'false', 'aria-label': 'Prompt' });
     const promptBox = h('label', { class: 'tm-field', hidden: true }, h('span', { class: 'tm-label', text: 'Prompt' }), prompt,
       h('small', { class: 'tm-muted', text: 'Ctrl+Enter runs it.' }));
@@ -117,7 +121,7 @@
     const form = h('form', { class: 'tm-form', method: 'dialog' },
       h('h3', { text: 'Pasted image' }),
       h('div', { class: 'ip-preview' }, h('img', { src: url, alt: 'The pasted image' })),
-      h('fieldset', { class: 'tm-fieldset ip-modes' }, h('legend', { text: 'What to do with it' }), ocr.row, ask.row, save.row, note),
+      h('fieldset', { class: 'tm-fieldset ip-modes' }, h('legend', { text: 'What to do with it' }), ocr.row, mdRow, ask.row, save.row, note),
       promptBox, err,
       h('div', { class: 'tm-row tm-buttons' }, h('span', { class: 'tm-spacer' }),
         h('button', { class: 'tool-btn', type: 'button', text: 'Cancel', onclick: () => dlg.close() }), run));
@@ -132,6 +136,7 @@
     const enable = () => { ocr.input.disabled = !st.ocr; ask.input.disabled = !st.ask; save.input.disabled = !st.save; };
     const sync = () => {
       promptBox.hidden = mode() !== 'ask';
+      mdRow.hidden = mode() !== 'ocr' || st.markdown === undefined; // a server still running the older code
       run.disabled = !mode();
       if (mode() === 'ask') prompt.focus();
     };
@@ -144,6 +149,10 @@
     if (!dlg.open) return;
     prompt.value = st.prompt || '';
     enable();
+    md.disabled = !st.markdown;
+    md.checked = !!st.markdown && remember(MD_KEY) === '1';
+    if (st.markdown === false) mdText.textContent = 'As Markdown (needs faster-indra, see the README)';
+    md.addEventListener('change', () => remember(MD_KEY, md.checked ? '1' : '0'));
     ask.row.querySelector('span').textContent = `Ask a multimodal model (${st.model})`;
     const off = [];
     if (!st.ocr) off.push('OCR is not installed on this server');
@@ -165,18 +174,20 @@
       run.disabled = true;
       for (const r of Object.values(all)) r.input.disabled = true;
       prompt.disabled = true;
+      const asMarkdown = m === 'ocr' && md.checked;
+      md.disabled = true;
       run.textContent = { ocr: 'Reading…', ask: 'Asking…', save: 'Saving…' }[m];
       ctl = new AbortController();
       try {
         const data = m !== 'ask'
-          ? await call(`/api/image/${m}`, { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file, signal: ctl.signal })
+          ? await call(`/api/image/${m}${asMarkdown ? '?format=markdown' : ''}`, { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file, signal: ctl.signal })
           : await call('/api/image/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ image: url.slice(url.indexOf(',') + 1), prompt: prompt.value }), signal: ctl.signal });
         ctl = null;
         dlg.dataset.done = '1';
         dlg.close();
         if (m === 'save') resultDialog('Saved on the server', clean(data.text || ''), dest, { rows: 2, hint: 'Paste the path to your agent: it reads the image from there. Files older than 7 days are removed.' });
-        else resultDialog(m === 'ocr' ? 'Text in the image' : `Answer of ${data.model || st.model}`, clean(data.text || ''), dest);
+        else resultDialog(m === 'ocr' ? `Text in the image${asMarkdown ? ' (Markdown)' : ''}` : `Answer of ${data.model || st.model}`, clean(data.text || ''), dest);
       } catch (x) {
         ctl = null;
         if (!dlg.open) return; // cancelled
@@ -185,6 +196,7 @@
         run.textContent = 'Run';
         run.disabled = false;
         enable();
+        md.disabled = !st.markdown;
         prompt.disabled = false;
       }
     };
