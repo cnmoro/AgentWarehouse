@@ -292,16 +292,23 @@ window.Desk = (() => {
   function showCamera(moving = false) {
     if (!S.on) return;
     const rest = !moving && cam.z === 1;
+    // The view moves and stops on whole pixels of the screen, not of the page: at a browser zoom or display scale
+    // other than 100% they differ, and text and borders would jump by a pixel as the layer's transform gives way to
+    // positions.
+    const dpr = window.devicePixelRatio || 1;
+    const device = (v) => Math.round(v * dpr) / dpr;
+    if (cam.z === 1) {
+      cam.x = device(cam.x);
+      cam.y = device(cam.y);
+    }
     if (rest) {
-      cam.x = Math.round(cam.x);
-      cam.y = Math.round(cam.y);
       if (origin.x !== cam.x || origin.y !== cam.y) {
         origin = { x: cam.x, y: cam.y };
         for (const w of S.wins) { w.el.classList.remove('anim'); paint(w); }
         for (const n of S.notes) paintNote(n);
       }
     }
-    world.style.transform = rest ? '' : `translate3d(${(origin.x - cam.x) * cam.z}px, ${(origin.y - cam.y) * cam.z}px, 0) scale(${cam.z})`;
+    world.style.transform = rest ? '' : `translate3d(${device((origin.x - cam.x) * cam.z)}px, ${device((origin.y - cam.y) * cam.z)}px, 0) scale(${cam.z})`;
     world.classList.toggle('moving', moving);
     world.classList.toggle('far', cam.z < 1);
     world.classList.toggle('tiny', cam.z < FAR);
