@@ -269,7 +269,7 @@ window.Desk = (() => {
       const inside = inView(rectOf(w));
       if (inside) seen = true;
       const off = !inside && w !== S.focus;
-      if (off !== w.culled) { w.culled = off; w.el.classList.toggle('culled', off); changed = true; }
+      if (off !== w.culled) { w.culled = off; w.old = true; w.el.classList.toggle('culled', off); changed = true; } // its picture is of another time
     }
     for (const n of S.notes) {
       any = true;
@@ -1052,12 +1052,52 @@ window.Desk = (() => {
     glTimer = setTimeout(makeRenderers, 30);
   }
 
+  // No frame may show neither: a terminal is hidden once its picture is there, and the picture leaves once the
+  // terminal has drawn (a terminal that was hidden takes a frame or two, or it blinks empty).
+  const stale = (w) => !w.pic || w.old || w.picOf !== viewOf(w) || w.picK !== picScale();
   function setStill(w, still) {
-    if (w.still !== still) {
-      w.still = still;
-      w.el.classList.toggle('still', still);
+    const shown = !w.culled && !w.min && !w.rolled;
+    if (still) {
+      // Drawn now when it is about to be looked at; otherwise (another resolution) there is no hurry.
+      if (shown && (!w.pic || w.old || (!w.still && stale(w)))) draw(w);
+      else if (shown && stale(w)) drawSoon(w);
+      if (!w.still) {
+        w.still = true;
+        stopWaking(w);
+        w.el.classList.add('still');
+      }
+      return;
     }
-    if (still && !w.culled && !w.min && (!w.pic || w.picOf !== viewOf(w) || w.picK !== picScale())) drawSoon(w);
+    const wasStill = w.still;
+    w.still = false;
+    if (!wasStill) return;
+    if (shown) {
+      if (stale(w) || viewOf(w)?.printed) draw(w);
+      wake(w);
+    }
+    w.el.classList.remove('still');
+  }
+
+  function wake(w) {
+    const v = viewOf(w);
+    if (!v || !w.pic) return;
+    stopWaking(w);
+    w.el.classList.add('waking');
+    const mine = (w.wake = {});
+    const done = () => { if (w.wake === mine) stopWaking(w); };
+    mine.sub = v.term.onRender(() => {
+      mine.sub.dispose();
+      requestAnimationFrame(() => requestAnimationFrame(done)); // it is on the screen by then
+    });
+    mine.timer = setTimeout(done, 600);
+    v.term.refresh(0, v.term.rows - 1);
+  }
+  function stopWaking(w) {
+    if (!w.wake) return;
+    w.wake.sub.dispose();
+    clearTimeout(w.wake.timer);
+    w.wake = null;
+    w.el.classList.remove('waking');
   }
 
   const toDraw = new Set();
@@ -1111,6 +1151,7 @@ window.Desk = (() => {
       Object.assign(w.pic.style, { width: `${W}px`, height: `${H}px` });
     }
     w.picOf = v;
+    w.old = false;
     v.printed = false;
     v.printHook ||= term.onWriteParsed(() => { v.printed = true; });
     const { dpr, w: cw, h: ch } = cell;
@@ -1321,6 +1362,7 @@ window.Desk = (() => {
     S.wins.splice(i, 1);
     S.picked.delete(w);
     if (w.kind === 'term') {
+      stopWaking(w);
       w.pic?.remove();
       for (const child of [...w.body.children]) { child.classList.remove('visible'); termsEl.append(child); }
     }
@@ -2692,7 +2734,7 @@ window.Desk = (() => {
     relayout();
     // The split view draws what it shows; the others give their renderers back.
     clearTimeout(glTimer);
-    for (const w of S.wins) { w.still = false; w.el.classList.remove('still'); }
+    for (const w of S.wins) { stopWaking(w); w.still = false; w.el.classList.remove('still'); }
     for (const v of state.views.values()) if (!v.el.classList.contains('visible')) setWebgl(v, false);
     for (const v of state.views.values()) if (v.el.classList.contains('visible')) setWebgl(v, true);
     saveNow();
