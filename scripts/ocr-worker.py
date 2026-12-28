@@ -3,16 +3,18 @@
 
 Reads one JSON object per line on stdin ({"id": 1, "image": "<base64>"}) and
 answers one per line on stdout ({"id": 1, "text": "..."} or {"id": 1, "error":
-"..."}). The engine is faster-indra, loaded once, at start, and the first line
-out is {"ready": true}. The answer is plain text, or Markdown (headings, lists,
-tables) with "format": "markdown" in the request. Everything else goes to
-stderr, never to stdout.
+"..."}). The engine is faster-paddle; argv[1] is the model size (tiny, small,
+medium). It is loaded once, at start, and the first line out is {"ready": true}.
+With "format": "markdown" in the request the image is read by faster-indra
+instead (headings, lists, tables), loaded on the first such request.
+Everything else goes to stderr, never to stdout.
 """
 import html
 import json
 import re
 import sys
 
+size = sys.argv[1] if len(sys.argv) > 1 else "small"
 out = sys.stdout
 sys.stdout = sys.stderr  # a stray print from a library must not break the protocol
 
@@ -54,14 +56,23 @@ def pipe_table(match):
     return "\n".join(lines)
 
 
-def pipe_tables(markdown):
-    return re.sub(r"<table>(.*?)</table>", pipe_table, markdown, flags=re.S)
+indra = None
+
+
+def markdown(image):
+    global indra
+    if indra is None:
+        import faster_indra
+
+        indra = faster_indra.OcrEngine()
+    text = str(indra.ocr_base64(image).get("markdown") or "")
+    return re.sub(r"<table>(.*?)</table>", pipe_table, text, flags=re.S)
 
 
 try:
-    from faster_indra import OcrEngine
+    from faster_paddle import OcrEngine
 
-    engine = OcrEngine()
+    engine = OcrEngine(model_size=size)
 except Exception as e:  # noqa: BLE001
     reply({"fatal": f"{type(e).__name__}: {e}"})
     sys.exit(1)
@@ -76,11 +87,10 @@ for line in sys.stdin:
     except ValueError:
         continue
     try:
-        result = engine.ocr_base64(req["image"])
         if req.get("format") == "markdown":
-            text = pipe_tables(str(result.get("markdown") or ""))
+            text = markdown(req["image"])
         else:
-            text = str(result.get("text") or "")
+            text = str(engine.ocr_base64(req["image"]).get("text") or "")
         reply({"id": req.get("id"), "text": text})
     except Exception as e:  # noqa: BLE001
         reply({"id": req.get("id"), "error": f"{type(e).__name__}: {e}"})

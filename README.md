@@ -72,7 +72,7 @@ This is the manual version of what [INSTALL.md](INSTALL.md) has an agent do.
 | Explorer thumbnails of videos and images, and the Desktop's **Fluid** mode | `ffmpeg` (with `x11grab` and `libx264`; `libvpx-vp9` adds the VP9 choice; `STREAM_NVENC=1` uses an NVIDIA GPU's `h264_nvenc` for H.264, but its streams make some browsers' GPU decoders add lag) | `ffmpeg` |
 | **Teams** (the agents' tools: `at`, its hook and MCP server) | Python 3.8+ (standard library only) | `python3` |
 | **Dictation** (microphone button) | [faster-tinyasr](https://github.com/cnmoro/faster-tinyasr) in a Python 3.9+ virtual environment named `.venv-stt` in the project folder, and `ffmpeg` | `python3-venv` |
-| **Pasted images**, OCR | [faster-indra](https://github.com/cnmoro/faster-indra) in a Python virtual environment named `.venv-ocr` in the project folder | `python3-venv` |
+| **Pasted images**, OCR | [faster-paddle](https://github.com/cnmoro/faster-paddle) and, for Markdown, [faster-indra](https://github.com/cnmoro/faster-indra) in a Python virtual environment named `.venv-ocr` in the project folder | `python3-venv` |
 | **Pasted images**, prompt to a model | an [OpenRouter](https://openrouter.ai) API key in `.env` (`OPENROUTER_API_KEY`) | — |
 | Explorer "Trash" | `gio` | `libglib2.0-bin` (usually already there) |
 
@@ -394,19 +394,19 @@ python3 -m venv .venv-stt && .venv-stt/bin/pip install faster-tinyasr   # the mo
 
 Press **Ctrl+V** (⌘V on a Mac) in a terminal with an image on the clipboard, a screenshot for instance, and a dialog shows the image with three choices:
 
-- **Extract the text (OCR)**: the server reads the text with [faster-indra](https://github.com/cnmoro/faster-indra) (on this machine's CPU; nothing leaves the machine). With **As Markdown** checked, the answer keeps headings, lists and tables. Commands and code can come out with wrong characters (`~` read as `-`, a lost `_`): check them before running.
+- **Extract the text (OCR)**: the server reads the text with [faster-paddle](https://github.com/cnmoro/faster-paddle) (model `small`, on this machine's CPU; nothing leaves the machine). With **As Markdown** checked, [faster-indra](https://github.com/cnmoro/faster-indra) reads it instead and keeps headings, lists and tables. It is less accurate than the plain mode on commands and code (`~` read as `-`, a lost `_`).
 - **Ask a multimodal model**: the image and a prompt go to a model on [OpenRouter](https://openrouter.ai) (`openai/gpt-6-luna` unless `IMAGE_MODEL` names another). The prompt starts as *Converter para markdown preservando a estrutura* (`IMAGE_PROMPT` changes it), and you can type another one. Ctrl+Enter runs it.
 - **Save it as a file on the server**: the image is written to `/tmp/aw-images-<uid>/` (a folder only the server's user can open; files older than 7 days are removed) and you get its path, to paste to a coding agent, which reads the image from there.
 
 The text (or the path) comes back in a second dialog, where you can edit it, turn **Word wrap** off to see long lines as they are (on by default; the choice is remembered, and what you copy keeps its own lines either way), **Copy** it, or **Paste into terminal** (the terminal you pasted in, as one bracketed paste; nothing is run). In the [Notes](#notes) pad the button is **Insert in Notes**. The dialog remembers the last choice. When the clipboard has text too (cells copied from a spreadsheet, for instance), the text is pasted as before. Other text fields of the page keep the browser's own paste.
 
-Set up OCR with a virtual environment in the project folder (the models included):
+Set up OCR with a virtual environment in the project folder (about 85 MB, the models included):
 
 ```sh
-python3 -m venv .venv-ocr && .venv-ocr/bin/pip install faster-indra
+python3 -m venv .venv-ocr && .venv-ocr/bin/pip install faster-paddle faster-indra
 ```
 
-(`OCR_PYTHON` points at another interpreter that has faster-indra.) The engine starts on the first image and stops after five idle minutes. For the model, put the key in `.env` (git-ignored; keep it mode 600) and restart the server:
+(`OCR_PYTHON` points at another interpreter that has faster-paddle; `OCR_MODEL` is `tiny`, `small` or `medium`.) The engine starts on the first image and stops after five idle minutes. For the model, put the key in `.env` (git-ignored; keep it mode 600) and restart the server:
 
 ```sh
 OPENROUTER_API_KEY=sk-or-...
@@ -576,7 +576,7 @@ npm run set-user -- --remove someone@example.com     # remove a user
 
 ## Configuration
 
-See `.env.example`: `PORT`, `HOST`, `ALLOWED_HOSTS`, `TRUST_PROXY`, `SESSION_TTL_HOURS`, `SESSION_IDLE_HOURS`, `SCROLLBACK`, `MAX_TERMINALS` (default 200), `HISTORY_LINES`, `HISTORY_MB`, `VNC_PORT`, `VNC_HOST`, `VNC_PASSWORD_FILE`, `VNC_DISPLAY`, `DATA_DIR`, `TEAMS`, `TEAMS_PORT`, `TEAMS_HOME`, `OCR_PYTHON`, `OPENROUTER_API_KEY`, `IMAGE_MODEL`, `IMAGE_PROMPT`.
+See `.env.example`: `PORT`, `HOST`, `ALLOWED_HOSTS`, `TRUST_PROXY`, `SESSION_TTL_HOURS`, `SESSION_IDLE_HOURS`, `SCROLLBACK`, `MAX_TERMINALS` (default 200), `HISTORY_LINES`, `HISTORY_MB`, `VNC_PORT`, `VNC_HOST`, `VNC_PASSWORD_FILE`, `VNC_DISPLAY`, `DATA_DIR`, `TEAMS`, `TEAMS_PORT`, `TEAMS_HOME`, `OCR_PYTHON`, `OCR_MODEL`, `OPENROUTER_API_KEY`, `IMAGE_MODEL`, `IMAGE_PROMPT`.
 
 ## Layout
 

@@ -1,7 +1,7 @@
 'use strict';
 // Pasting an image (Ctrl+V / ⌘V with an image and no text on the clipboard):
 // a dialog shows it and offers to turn it into text, by OCR on the server
-// (faster-indra) or a prompt to a multimodal model (OpenRouter), or to save it
+// (faster-paddle) or a prompt to a multimodal model (OpenRouter), or to save it
 // as a file on the server (/tmp) and give its path, for an agent. The text comes
 // back in a second dialog, to copy or paste into the terminal (or Notes) it was
 // pasted in. Needs a server with the 'image-paste' feature (lib/image.js).
@@ -151,6 +151,7 @@
     enable();
     md.disabled = !st.markdown;
     md.checked = !!st.markdown && remember(MD_KEY) === '1';
+    if (st.markdown === false) mdText.textContent = 'As Markdown (needs faster-indra, see the README)';
     md.addEventListener('change', () => remember(MD_KEY, md.checked ? '1' : '0'));
     ask.row.querySelector('span').textContent = `Ask a multimodal model (${st.model})`;
     const off = [];
