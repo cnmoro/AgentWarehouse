@@ -163,6 +163,7 @@ The sidebar lists sessions. Each session has one or more tabs, shown along the t
 | Font size | **Ctrl +**, **Ctrl −**, **Ctrl 0**, or A−/A+ in the sidebar footer |
 | Fast scroll | Hold **Caps Lock** while turning the mouse wheel: it moves 5 times as far, in the scrollback, in programs that take the wheel (claude, less, vim) and in the full history. Pressing Caps Lock still toggles it, as always. Another key can be set per browser with `localStorage.setItem('wt.fastScrollKey', 'AltRight')` (a [key code](https://developer.mozilla.org/en-US/docs/Web/API/UI_Events/Keyboard_event_code_values)). |
 | Full history | **Ctrl+Shift+H**, the ⏱ button on a tab, or the button that appears at the top of the scrollback |
+| Theme | The half-circle button in the sidebar footer (or in the collapsed strip): see below. |
 | Hide sidebar | « in the sidebar header. It collapses to a narrow strip; ☰ brings it back. |
 
 On a Mac, use Cmd instead of Ctrl for copy, paste, font size and Ctrl+Shift+E. Ctrl then always goes to the terminal.
@@ -182,6 +183,20 @@ When two browsers show the same terminal, the one you used last sets its size, a
 The magnifier in the sidebar (or Ctrl+Shift+K) finds a session by name: type some of its letters in order ("wf" finds "web-frontend"); Enter opens the best match, Esc closes the search. Hidden sessions are searched too.
 
 The button next to the search box sorts the sidebar: as arranged (the default, the only order where dragging moves sessions), most or least recently changed, or by name (A to Z or Z to A, numbers in numeric order). The order is remembered per browser and stays while the search box is closed (a dot on the Find button says the list is sorted). "Changed" means the session's screen changed, whether from output or from typing; the server keeps the time in `tabs.json`, so the order is the same on every device and survives a restart (the prompts the shells print while they start count only after someone types). Hover over a session to see when it last changed.
+
+### Themes
+
+The half-circle button at the bottom of the sidebar opens the theme picker: 50 themes, dark and light (Warehouse, Dracula, Darcula, Solarized, Nord, Gruvbox, One, Monokai, Tokyo Night, Catppuccin, Rosé Pine, GitHub and more), and a custom one. ‹ and › step through them, the arrow keys preview, Enter keeps the choice and Esc puts the previous one back. A theme colours everything: the app, Teams, the file explorer and its editor, window mode and the terminals.
+
+**Custom** starts from the theme in use and lets you change every colour of the interface and of the terminal; Copy and Paste move a custom theme between instances. With **Keep text readable** on, a colour that would disappear against its background (pale yellow on white, for example) is made lighter or darker just enough, and marked "adjusted". In the terminals, text always keeps a contrast of at least 4.5:1 (half that for dim text).
+
+Programs differ in how they choose colours, so three things work together:
+
+- Programs that use the 16 terminal colours follow the theme's palette.
+- The server tells programs that ask (Claude Code, Codex, opencode, vim) whether the background is dark or light, and `COLORFGBG` is set in new shells, so they pick a matching look.
+- With **Adapt the colours programs paint** on, the colours a program paints for the other kind of background are turned over: dark boxes and diff backgrounds become pale on a light theme. A program that already draws for a light background is left alone. Turn it off to see exactly what programs send.
+
+The choice is kept in the browser and in `~/.agent-warehouse/theme-<port>.json` on the server, so other browsers of the same instance follow it.
 
 ### SSH connections
 
@@ -606,7 +621,8 @@ INSTALL.md          step-by-step installation instructions for an AI agent
 docs/               screenshots and the demo video used in this README
 bin/, scripts/wt-ssh.js   wt-ssh and the askpass helper on every terminal's PATH
 scripts/set-user.js  create, update, or remove logins
-public/              login page and the app (plain JS, no build step); static/desk.js is the window mode
+public/              login page and the app (plain JS, no build step); static/desk.js is the window mode,
+                     static/theme.js the themes and theme-ui.js their picker
 data/                users.json, tabs.json, history/ (git-ignored)
 ```
 

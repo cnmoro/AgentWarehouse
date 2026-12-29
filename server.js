@@ -622,7 +622,7 @@ function onConnection(ws, session) {
   clients.add(client);
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
-  send(client, { t: 'hello', email: session.email, scrollback: SCROLLBACK, maxTabs: MAX_TABS, features: ['sessions', 'files', 'view', 'vnc', 'vnc-target', 'ssh', 'layouts', 'notes', 'changed-at', 'folders', 'separators', 'colors', 'agent-log', 'sysmon', 'image-paste', 'apps', ...(teams ? ['teams'] : []), ...(usageOn ? ['usage'] : []), ...(vnc.isUp() ? ['vnc-local'] : []), ...(vstream.info().ok ? ['vnc-fluid:' + vstream.info().codecs.join('+') + (vstream.info().nvenc ? '+gpu' : '')] : [])] });
+  send(client, { t: 'hello', email: session.email, scrollback: SCROLLBACK, maxTabs: MAX_TABS, features: ['sessions', 'files', 'view', 'vnc', 'vnc-target', 'ssh', 'layouts', 'notes', 'changed-at', 'folders', 'separators', 'colors', 'agent-log', 'sysmon', 'image-paste', 'apps', 'theme', ...(teams ? ['teams'] : []), ...(usageOn ? ['usage'] : []), ...(vnc.isUp() ? ['vnc-local'] : []), ...(vstream.info().ok ? ['vnc-fluid:' + vstream.info().codecs.join('+') + (vstream.info().nvenc ? '+gpu' : '')] : [])] });
   syncClient(client);
   if (teams) send(client, { t: 'teams', ...teams.summary() });
   send(client, { t: 'layouts', list: layouts.list() });
@@ -676,6 +676,9 @@ function handleMessage(client, raw) {
         sessions.touch(client.sessionId);
         tab.input(msg.d, msg.t === 'bin');
       }
+      break;
+    case 'theme': // the colours this browser's terminals have, for the programs that ask
+      terminals.setColours(msg);
       break;
     case 'attach':
       if (tab) attach(client, tab, { lines: num(msg.lines) || undefined, refresh: msg.refresh === true });

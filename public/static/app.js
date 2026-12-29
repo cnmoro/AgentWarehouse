@@ -76,14 +76,8 @@ const state = {
   layouts: null,        // [{ id, name, tree }] saved layouts; null: a server that keeps none
 };
 
-const THEME = {
-  background: '#0e1116', foreground: '#d6dde6', cursor: '#5fb3ff', cursorAccent: '#0e1116',
-  selectionBackground: '#2f4a66', selectionInactiveBackground: '#26374a',
-  black: '#1b2029', red: '#f0706a', green: '#4fce8a', yellow: '#e0b04d',
-  blue: '#5fb3ff', magenta: '#c792ea', cyan: '#56c8d8', white: '#d6dde6',
-  brightBlack: '#5c6676', brightRed: '#ff8c85', brightGreen: '#6fe3a2', brightYellow: '#f2c66b',
-  brightBlue: '#82c4ff', brightMagenta: '#d7a9f5', brightCyan: '#7ad8e5', brightWhite: '#ffffff',
-};
+// The terminals' colours, as the chosen theme has them (theme.js).
+let THEME = Theme.xterm();
 
 // ------------------------------------------------------------------ socket
 
@@ -193,6 +187,8 @@ function connect() {
         // Kept for the scripts loaded after this one, which may run after the hello arrived.
         state.features = Array.isArray(msg.features) ? msg.features : [];
         if (msg.maxTabs > 0) MAX_TABS = msg.maxTabs;
+        tellTheme();
+        if (window.ThemeUI) window.ThemeUI.connected(state.features);
         // Older servers have no file browser: its button stays hidden.
         if (typeof Files !== 'undefined') {
           Files.setFeatures(Array.isArray(msg.features) ? msg.features : []);
@@ -445,7 +441,7 @@ function createView(id) {
   addFastWheel(el, term);
   addSelectMode(el, term);
 
-  const view = { id, term, fit, el, webgl: null, attached: false, seq: 0, ackPending: 0, ackTimer: null, actTimer: null, actSince: 0, frozen: null };
+  const view = { id, term, fit, el, stream: Theme.newStream(), kind: Theme.mode(), webgl: null, attached: false, seq: 0, ackPending: 0, ackTimer: null, actTimer: null, actSince: 0, frozen: null };
   state.views.set(id, view);
   term.onSelectionChange(() => selectionChanged(view));
   term.onData(() => thawView(view)); // typing: the screen is live again
@@ -999,7 +995,7 @@ function onSnapshot({ id, d, seq, cols, rows, more }) {
   // progress on a big snapshot instead of one ack at the very end.
   for (let i = 0; i < d.length; i += SNAPSHOT_SLICE) {
     const slice = d.slice(i, i + SNAPSHOT_SLICE);
-    v.term.write(slice, () => ack(v, slice.length));
+    v.term.write(Theme.adapt(v.stream, slice, v.kind), () => ack(v, slice.length));
   }
   if (!isShown(id)) noteOutput(v);
   if (isShown(id)) {
@@ -1026,7 +1022,7 @@ function onOutput(id, d) {
     if (v.frozen.size > FREEZE_MAX) thawView(v);
     return;
   }
-  v.term.write(d, () => ack(v, d.length));
+  v.term.write(Theme.adapt(v.stream, d, v.kind), () => ack(v, d.length));
   if (!isShown(id)) noteOutput(v);
 }
 
@@ -1129,6 +1125,41 @@ function onAct({ id, h, base }) {
 function attachView(v, { full = false } = {}) {
   if (send(full ? { t: 'attach', id: v.id, refresh: true } : { t: 'attach', id: v.id, lines: FIRST_LINES })) v.attached = true;
 }
+
+// A new theme: the terminals take its palette at once. What programs painted was adapted for a dark or a light
+// background as it arrived (Theme.adapt), so on going from one kind to the other the screens are asked for again.
+let recolorTimer = null;
+let themeTimer = null;
+function themeChanged() {
+  THEME = Theme.xterm();
+  for (const v of state.views.values()) v.term.options.theme = THEME;
+  if (hist.open) {
+    for (const row of histEls.rows.children) row.dataset.key = '';
+    histRender();
+  }
+  clearTimeout(recolorTimer);
+  recolorTimer = setTimeout(recolor, 350); // going through themes: only for the one stopped at
+  clearTimeout(themeTimer);
+  themeTimer = setTimeout(tellTheme, 350);
+}
+function recolor() {
+  const kind = Theme.mode();
+  for (const v of state.views.values()) {
+    // Also when the old background was written into what is on screen (theme.js, `baked`).
+    const stale = v.stream.baked && v.stream.baked !== THEME.background;
+    if ((v.kind === kind && !stale) || !v.attached) continue;
+    thawView(v);
+    send({ t: 'attach', id: v.id, refresh: true, lines: v.more ? FIRST_LINES : undefined });
+  }
+}
+// The server answers the programs that ask which colours the terminal has (claude, codex, opencode pick a dark or a
+// light look from that), so it is told. Older servers do not keep it.
+function tellTheme() {
+  if (!state.features?.includes('theme')) return;
+  const t = Theme.xterm();
+  send({ t: 'theme', dark: Theme.current().dark, foreground: t.foreground, background: t.background, cursor: t.cursor, ansi: Theme.ANSI.map((k) => t[k]) });
+}
+Theme.onChange(themeChanged);
 
 // Scrolled to the top of a tab that came with part of its history: load the rest, keeping the place.
 function loadMoreHistory(v) {
@@ -1348,7 +1379,7 @@ function thawView(v) {
   v.frozen = null;
   clearTimeout(f.timer);
   f.pill.remove();
-  if (f.chunks.length && state.views.get(v.id) === v) v.term.write(f.chunks.join(''));
+  if (f.chunks.length && state.views.get(v.id) === v) v.term.write(Theme.adapt(v.stream, f.chunks.join(''), v.kind));
 }
 
 // ---- Select mode: dragging selects text even in programs that take the mouse (claude, codex, vim, tmux), as
@@ -3315,10 +3346,19 @@ function paletteCss(n) {
   if (n < 232) {
     const c = n - 16;
     const level = (v) => (v === 0 ? 0 : 55 + v * 40);
-    return `rgb(${level(Math.floor(c / 36))},${level(Math.floor(c / 6) % 6)},${level(c % 6)})`;
+    return hexOf([level(Math.floor(c / 36)), level(Math.floor(c / 6) % 6), level(c % 6)]);
   }
   const g = 8 + (n - 232) * 10;
-  return `rgb(${g},${g},${g})`;
+  return hexOf([g, g, g]);
+}
+const hexOf = (c) => `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+// The colours of a history record are kept as the program asked for them: a CSS colour (one of the 16), or
+// [r, g, b] for its own, which are adapted to the theme together, as in the terminals (theme.js).
+function shownColours(fg, bg) {
+  const kindOf = (c) => (Array.isArray(c) ? c : c === null ? null : true);
+  const [newFg, newBg] = Theme.turned(kindOf(fg), kindOf(bg), state.views.get(hist.id)?.stream.surfaces);
+  const css = (c, next) => (next === 'default' ? null : Array.isArray(next || c) ? hexOf(next || c) : c);
+  return [css(fg, newFg), css(bg, newBg)];
 }
 
 // Records are "<flag><text with SGR sequences>" (see lib/terminals.js).
@@ -3332,10 +3372,9 @@ function renderRecord(record, el) {
     if (plain) { el.appendChild(document.createTextNode(text)); return; }
     const span = document.createElement('span');
     span.textContent = text;
-    let fg = st.fg;
-    let bg = st.bg;
+    let [fg, bg] = shownColours(st.fg, st.bg);
     if (st.inverse) { [fg, bg] = [bg || THEME.background, fg || THEME.foreground]; }
-    if (fg) span.style.color = fg;
+    if (fg || bg) span.style.color = Theme.ensureContrast(fg || THEME.foreground, bg || THEME.background, st.dim ? 2.25 : 4.5);
     if (bg) span.style.backgroundColor = bg;
     if (st.bold) span.style.fontWeight = 'bold';
     if (st.dim) span.style.opacity = '0.6';
@@ -3366,8 +3405,15 @@ function renderRecord(record, el) {
       else if (v === 49) st.bg = null;
       else if (v === 38 || v === 48) {
         let color = null;
-        if (p[i + 1] === 5) { color = paletteCss(p[i + 2] & 255); i += 2; }
-        else if (p[i + 1] === 2) { color = `rgb(${p[i + 2] & 255},${p[i + 3] & 255},${p[i + 4] & 255})`; i += 4; }
+        if (p[i + 1] === 5) {
+          const n = p[i + 2] & 255;
+          const css = paletteCss(n);
+          color = n < 16 ? css : [1, 3, 5].map((k) => parseInt(css.slice(k, k + 2), 16));
+          i += 2;
+        } else if (p[i + 1] === 2) {
+          color = [p[i + 2] & 255, p[i + 3] & 255, p[i + 4] & 255];
+          i += 4;
+        }
         if (v === 38) st.fg = color; else st.bg = color;
       }
     }

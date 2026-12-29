@@ -239,7 +239,7 @@ const Vnc = (() => {
     el.screen.classList.toggle('vnc-fluid', fluid);
     syncModeUI();
     if (fluid) { patchTiny(); rfb._sock._wtTiny = true; }
-    rfb.background = '#0b0d11';
+    rfb.background = 'var(--sunken)'; // follows the theme
     rfb.focusOnClick = true;
     // A touch screen has no pointer of its own: when the desktop sends none (or an empty one), show a dot instead.
     rfb.showDotCursor = matchMedia('(pointer: coarse)').matches;

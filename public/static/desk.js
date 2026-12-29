@@ -60,23 +60,23 @@ window.Desk = (() => {
   const line = (d, w = 1.8) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
   const fill = (d) => `<path d="${d}" fill="currentColor"/>`;
   const APPS = {
-    claude: ['Claude Code', svg(line('M10 2.2v15.6M2.2 10h15.6M4.6 4.6l10.8 10.8M15.4 4.6 4.6 15.4M7 2.8l6 14.4M17.2 7 2.8 13', 1.5), '#e08660')],
-    codex: ['Codex', svg(line('M10 1.8 17 5.9v8.2L10 18.2 3 14.1V5.9z', 1.5) + line('M7 7.6 9.4 10 7 12.4M10.8 12.6h2.6', 1.5), '#7fe0c3')],
-    opencode: ['OpenCode', svg(line('M4.5 2.8h11v14.4h-11z', 1.8) + fill('M7 9h6v5.5H7z'), '#e6e2da')],
-    gemini: ['Gemini', svg(fill('M10 1.5c.6 4.8 3.7 7.9 8.5 8.5-4.8.6-7.9 3.7-8.5 8.5-.6-4.8-3.7-7.9-8.5-8.5 4.8-.6 7.9-3.7 8.5-8.5z'), '#8ab4f8')],
-    aider: ['Aider', svg(line('M3 16 8 4h1.5l5 12M5.3 11.5h6.8M16.5 8v8', 1.7), '#6fd08c')],
-    vim: ['Vim', svg(line('M3 4h4M11 4h6M5 4l4.2 12L16 4', 2), '#6fbf5f')],
-    ssh: ['SSH', svg(line('M2.5 3.5h15v13h-15zM6 8l2.5 2L6 12M10.5 13h3.5', 1.5), '#e0b04d')],
-    python: ['Python', svg(fill('M7 2.5h4.5A2.5 2.5 0 0 1 14 5v3.5H8A2.5 2.5 0 0 0 5.5 11v1.5H4A2 2 0 0 1 2 10.5V9a2 2 0 0 1 2-2h6V6H7z') + '<path fill="#ffd45e" d="M13 17.500H8.500A2.500 2.500 0 0 1 6 15v-3.500h6A2.500 2.500 0 0 0 14.500 9V7.500H16a2 2 0 0 1 2 2V11a2 2 0 0 1-2 2h-6v1h3z"/>', '#5a9fd4')],
-    node: ['Node.js', svg(line('M10 1.8 17 5.9v8.2L10 18.2 3 14.1V5.9z', 1.6) + line('M7.5 13V7.5l5 5V7', 1.4), '#7cc56a')],
-    git: ['Git', svg(line('M10 2 18 10l-8 8-8-8z', 1.5) + line('M7.5 7.500l5 5M10 10v4', 1.4), '#f07a5a')],
-    docker: ['Docker', svg(fill('M3 9h3v3H3zM7 9h3v3H7zM11 9h3v3h-3zM7 5h3v3H7zM11 5h3v3h-3z') + line('M2 13.5c2 3.5 11 4 14.500-2 1 .2 2-.2 2.500-1', 1.5), '#4fb0f0')],
-    top: ['Monitor', svg(line('M4 16v-5M8 16V5M12 16V9M16 16V7', 2.2), '#4fce8a')],
-    tmux: ['tmux', svg(line('M2.5 3.5h15v13h-15zM10 3.5v13M10 10h7.5', 1.5), '#4fce8a')],
-    shell: ['Terminal', svg(line('M4 5.5 9 10l-5 4.500M10.5 15H16', 2), '#5fb3ff')],
-    files: ['Files', svg(fill('M2 5.5A1.5 1.5 0 0 1 3.500 4h4l1.6 1.8h7.4A1.5 1.5 0 0 1 18 7.3v7.2a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 14.500z'), '#f2c55c')],
-    vnc: ['Desktop', svg(line('M2.5 3.5h15v10h-15zM7 17h6M10 14v3', 1.6), '#b58cf0')],
-    teams: ['Teams', svg(line('M7.5 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2.5 17v-1.500c0-2 2-3.500 5-3.500s5 1.500 5 3.500V17M14 9.5a2.3 2.3 0 1 0 0-4.6M14.5 12.3c2 .3 3.500 1.6 3.500 3.4V17', 1.5), '#6fc7d9')],
+    claude: ['Claude Code', svg(line('M10 2.2v15.6M2.2 10h15.6M4.6 4.6l10.8 10.8M15.4 4.6 4.6 15.4M7 2.8l6 14.4M17.2 7 2.8 13', 1.5), 'var(--app-claude)')],
+    codex: ['Codex', svg(line('M10 1.8 17 5.9v8.2L10 18.2 3 14.1V5.9z', 1.5) + line('M7 7.6 9.4 10 7 12.4M10.8 12.6h2.6', 1.5), 'var(--app-codex)')],
+    opencode: ['OpenCode', svg(line('M4.5 2.8h11v14.4h-11z', 1.8) + fill('M7 9h6v5.5H7z'), 'var(--app-opencode)')],
+    gemini: ['Gemini', svg(fill('M10 1.5c.6 4.8 3.7 7.9 8.5 8.5-4.8.6-7.9 3.7-8.5 8.5-.6-4.8-3.7-7.9-8.5-8.5 4.8-.6 7.9-3.7 8.5-8.5z'), 'var(--app-gemini)')],
+    aider: ['Aider', svg(line('M3 16 8 4h1.5l5 12M5.3 11.5h6.8M16.5 8v8', 1.7), 'var(--app-aider)')],
+    vim: ['Vim', svg(line('M3 4h4M11 4h6M5 4l4.2 12L16 4', 2), 'var(--app-vim)')],
+    ssh: ['SSH', svg(line('M2.5 3.5h15v13h-15zM6 8l2.5 2L6 12M10.5 13h3.5', 1.5), 'var(--app-ssh)')],
+    python: ['Python', svg(fill('M7 2.5h4.5A2.5 2.5 0 0 1 14 5v3.5H8A2.5 2.5 0 0 0 5.5 11v1.5H4A2 2 0 0 1 2 10.5V9a2 2 0 0 1 2-2h6V6H7z') + '<path style="fill:var(--app-python2)" d="M13 17.500H8.500A2.500 2.500 0 0 1 6 15v-3.500h6A2.500 2.500 0 0 0 14.500 9V7.500H16a2 2 0 0 1 2 2V11a2 2 0 0 1-2 2h-6v1h3z"/>', 'var(--app-python)')],
+    node: ['Node.js', svg(line('M10 1.8 17 5.9v8.2L10 18.2 3 14.1V5.9z', 1.6) + line('M7.5 13V7.5l5 5V7', 1.4), 'var(--app-node)')],
+    git: ['Git', svg(line('M10 2 18 10l-8 8-8-8z', 1.5) + line('M7.5 7.500l5 5M10 10v4', 1.4), 'var(--app-git)')],
+    docker: ['Docker', svg(fill('M3 9h3v3H3zM7 9h3v3H7zM11 9h3v3h-3zM7 5h3v3H7zM11 5h3v3h-3z') + line('M2 13.5c2 3.5 11 4 14.500-2 1 .2 2-.2 2.500-1', 1.5), 'var(--app-docker)')],
+    top: ['Monitor', svg(line('M4 16v-5M8 16V5M12 16V9M16 16V7', 2.2), 'var(--app-top)')],
+    tmux: ['tmux', svg(line('M2.5 3.5h15v13h-15zM10 3.5v13M10 10h7.5', 1.5), 'var(--app-tmux)')],
+    shell: ['Terminal', svg(line('M4 5.5 9 10l-5 4.500M10.5 15H16', 2), 'var(--app-shell)')],
+    files: ['Files', svg(fill('M2 5.5A1.5 1.5 0 0 1 3.500 4h4l1.6 1.8h7.4A1.5 1.5 0 0 1 18 7.3v7.2a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 14.500z'), 'var(--app-files)')],
+    vnc: ['Desktop', svg(line('M2.5 3.5h15v10h-15zM7 17h6M10 14v3', 1.6), 'var(--app-vnc)')],
+    teams: ['Teams', svg(line('M7.5 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2.5 17v-1.500c0-2 2-3.500 5-3.500s5 1.500 5 3.500V17M14 9.5a2.3 2.3 0 1 0 0-4.6M14.5 12.3c2 .3 3.500 1.6 3.500 3.4V17', 1.5), 'var(--app-teams)')],
   };
   const ALIAS = { nvim: 'vim', vi: 'vim', htop: 'top', btop: 'top', mosh: 'ssh', python3: 'python', npm: 'node', pnpm: 'node', yarn: 'node' };
   const appKey = (name) => { const k = ALIAS[name] || name; return APPS[k] ? k : null; };
@@ -98,7 +98,7 @@ window.Desk = (() => {
   };
   const icon = (name) => svg(BUTTON[name], 'currentColor');
   const SIZES = [['S', 24], ['M', 40], ['L', 72], ['XL', 128]]; // a text's height, in the desktop's own pixels
-  const INKS = ['#e8eef7', '#8ab4f8', '#7fe0c3', '#f2c55c', '#f28b82', '#c3a6ff'];
+  const INKS = [0, 1, 2, 3, 4, 5].map((i) => `var(--ink-${i})`); // the theme's (theme.js)
 
   // ------------------------------------------------------------------ state
   const S = { on: false, wins: [], notes: [], picked: new Set(), geo: {}, z: 1, focus: null, apps: {}, seq: 0 };
@@ -1185,6 +1185,7 @@ window.Desk = (() => {
       c.letterSpacing = `${cw - advance.get(font)}px`; // so that a word lands on its columns
     };
     const buf = term.buffer.active, at = buf.getNullCell();
+    const inks = new Map(); // the contrast rule, once per pair of colours
     for (let y = 0; y < term.rows; y++) {
       const line = buf.getLine(buf.viewportY + y);
       if (!line) continue;
@@ -1206,6 +1207,14 @@ window.Desk = (() => {
         let front = at.isFgDefault() ? fg : at.isFgRGB() ? hex(at.getFgColor()) : indexed(at.getFgColor() + (at.isBold() && at.getFgColor() < 8 ? 8 : 0), theme);
         let back = at.isBgDefault() ? null : at.isBgRGB() ? hex(at.getBgColor()) : indexed(at.getBgColor(), theme);
         if (at.isInverse()) [front, back] = [back || bg, front];
+        const code = at.getCode();
+        // Not for the lines and blocks, which are shapes more than text (as xterm has it).
+        if (code && !(code >= 0x2500 && code <= 0x259f) && !(code >= 0xe0a4 && code <= 0xe0d6)) {
+          const want = at.isDim() ? 2.25 : 4.5, on = back || bg, key = `${front}${on}${want}`;
+          let seen = inks.get(key);
+          if (!seen) inks.set(key, (seen = Theme.ensureContrast(front, on, want)));
+          front = seen;
+        }
         const left = x0 + x * cw;
         if (back) { c.fillStyle = back; c.fillRect(left, top, cw * wide, ch); }
         const faint = !!at.isDim();
@@ -1252,6 +1261,9 @@ window.Desk = (() => {
     for (const w of termWins()) w.picOf = null;
     renderers();
   }
+
+  // Another theme: the pictures are of the old one. (The terminals have theirs already: app.js heard of it first.)
+  Theme.onChange(() => { if (S.on) redraw(); });
 
   const shownTabs = () => S.wins.filter((w) => w.kind === 'term' && !w.min && !w.rolled && exists(w)).map((w) => w.tabId);
   const hostFor = (id) => { const w = S.on && winOfTab(id); return w ? w.body : null; };
