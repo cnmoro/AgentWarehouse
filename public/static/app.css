@@ -154,16 +154,16 @@ body.resizing #main { pointer-events: none; }
   box-shadow: var(--lit), var(--lift-3), 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 .tab.active::after { content: ""; position: absolute; left: -1px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
-/* Every session is a card lying in the well: it rises under the pointer, and higher still on screen. */
-#tabs > li.tab:not(.active):not(.tint):not(.drop-before):not(.drop-after):not(.drop-into) {
+/* Every session and folder is a card lying in the well: it rises under the pointer, and higher still on screen. */
+#tabs > li:is(.tab, .folder):not(.active):not(.has-active):not(.tint):not(.drop-before):not(.drop-after):not(.drop-into) {
   background: var(--chrome); box-shadow: var(--lit), var(--lift-1);
 }
-#tabs > li.tab:not(.active):not(.tint):not(.drop-before):not(.drop-after):not(.drop-into):hover {
+#tabs > li:is(.tab, .folder):not(.active):not(.has-active):not(.tint):not(.drop-before):not(.drop-after):not(.drop-into):hover {
   background: linear-gradient(var(--raise), var(--panel-2)); box-shadow: var(--lit), var(--lift-2);
 }
-#tabs > li.tab { margin-top: 4px; }
+#tabs > li:is(.tab, .folder) { margin-top: 4px; }
 @media (min-width: 701px) {
-  #tabs > li.tab:not(.tint) .actions {
+  #tabs > li:is(.tab, .folder):not(.tint) .actions {
     top: 1px; bottom: 1px; transform: none; align-items: center; border-radius: 0 5px 5px 0;
     background: linear-gradient(var(--raise), var(--panel-2));
   }
@@ -196,7 +196,7 @@ body.resizing #main { pointer-events: none; }
 
 /* Folders of sessions: a row that opens and closes, its sessions indented under it. */
 .folder {
-  position: relative; display: flex; align-items: center; gap: 6px; padding: 6px 8px; margin-top: 2px; border-radius: 6px;
+  position: relative; display: flex; align-items: center; gap: 6px; padding: 8px; margin-top: 2px; border-radius: 6px;
   color: var(--muted); cursor: pointer; user-select: none; border: 1px solid transparent; font-weight: 600; font-size: 13px;
 }
 .folder:hover { background: var(--panel-2); color: var(--text); box-shadow: var(--lit), var(--lift-2); }
@@ -206,8 +206,13 @@ body.resizing #main { pointer-events: none; }
 .folder .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .folder .count { font-size: 11px; font-weight: 400; color: var(--muted); }
 .folder .dot { display: none; width: 7px; height: 7px; border-radius: 50%; flex: none; }
-/* Closed: it says whether the session on screen, or one that changed, is inside. */
-.folder.has-active { color: var(--text); border-color: var(--line); }
+/* Closed: it says whether the session on screen, or one that changed, is inside. With that session in it, it floats
+   like the session's own card would. */
+.folder.has-active {
+  background: linear-gradient(var(--raise), var(--panel-2)); color: var(--text); border-color: var(--line-3);
+  box-shadow: var(--lit), var(--lift-3), 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.folder.has-active::after { content: ""; position: absolute; left: -1px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
 .folder.has-active .dot { display: block; background: var(--accent); }
 .folder.activity .dot { display: block; background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 18%, transparent); }
 .folder input.rename {
@@ -262,19 +267,17 @@ body.resizing #main { pointer-events: none; }
   box-shadow: var(--lit), var(--lift-2);
 }
 .tab.tint.active { box-shadow: var(--lit), var(--lift-3); }
+.folder.tint.has-active { background-color: color-mix(in srgb, var(--tint) 36%, transparent); border-color: color-mix(in srgb, var(--tint) 55%, transparent); box-shadow: var(--lit), var(--lift-3); }
 .tint.tint-open-top { box-shadow: var(--lift-2); background-image: none; }
 .tint.tint-open-bottom { box-shadow: var(--lit); }
 .tint.tint-open-top.tint-open-bottom { box-shadow: none; }
-.tab.tint.active.tint-open-top, .tab.tint.active.tint-open-bottom { box-shadow: var(--lit), var(--lift-3); }
+.tab.tint.active.tint-open-top, .tab.tint.active.tint-open-bottom,
+.folder.tint.has-active.tint-open-top, .folder.tint.has-active.tint-open-bottom { box-shadow: var(--lit), var(--lift-3); }
 .tint-open-bottom { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .tint-open-top { border-top-left-radius: 0; border-top-right-radius: 0; margin-top: 0; }
-#tabs > li.tab.tint-open-top { margin-top: 0; }
+#tabs > li:is(.tab, .folder).tint-open-top { margin-top: 0; }
 /* A separator: the same room over and under its line, as seen. */
 #tabs > li.sep-row:not(.tint-open-top), #tabs > li.sep-row + li:not(.tint-open-top) { margin-top: 6px; }
-/* A folder's head has no face of its own (unless coloured, or framed for holding the session on screen): what shows
-   is its icon and name, well inside the row, so the row comes closer to the line. */
-#tabs > li.folder:not(.tint):not(.has-active) + li.sep-row { margin-top: -2px; }
-#tabs > li.sep-row + li.folder:not(.tint):not(.has-active) { margin-top: -6px; }
 /* Where a dragged row will land shows on any row, coloured or not. */
 #tabs > li.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 #tabs > li.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
