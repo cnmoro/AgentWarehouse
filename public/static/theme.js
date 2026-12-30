@@ -138,6 +138,11 @@ const Theme = (() => {
   const lit = (t, c, pct = 0) => (pct ? mix(c, t.text, pct) : c);
   const on = (t, colour, want = 4.5) => readable(colour, [t.bg, t.panel, t.panel2], want);
   const DERIVED = {
+    // Depth (the sidebar): the lit top edge of a raised surface, the surface itself, the chrome and the sunken list.
+    edge: ['#ffffff12', (t) => (t.dark ? '#ffffff12' : '#ffffffd0')],
+    raise: ['#252e3b', (t) => (t.dark ? mix(t.panel2, t.text, 0.06) : mix(t.bg, '#ffffff', 0.7))],
+    chrome: ['#1a2029', (t) => (t.dark ? mix(t.panel, t.text, 0.03) : mix(t.panel, '#ffffff', 0.35))],
+    well: ['#10141a', (t) => (t.dark ? mix(t.panel, '#000000', 0.22) : mix(t.panel, t.text, 0.035))],
     'line-2': ['#323b48', (t) => mix(t.line, t.text, 0.1)],
     'line-3': ['#47617f', (t) => mix(t.line, t.accent, 0.45)],
     'line-4': ['#2b3441', (t) => t.line],

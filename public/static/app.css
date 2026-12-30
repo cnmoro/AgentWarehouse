@@ -16,6 +16,15 @@
   --ok: #4fce8a;
   --warn: #e0b04d;
   --err: #f0706a;
+  --edge: #ffffff12;
+  --raise: #252e3b;
+  --chrome: #1a2029;
+  --well: #10141a;
+  /* How high a thing stands over what is under it. */
+  --lift-1: 0 1px 2px color-mix(in srgb, var(--shade) 45%, transparent);
+  --lift-2: 0 3px 8px color-mix(in srgb, var(--shade) 42%, transparent);
+  --lift-3: 0 6px 16px color-mix(in srgb, var(--shade) 55%, transparent);
+  --lit: inset 0 1px 0 var(--edge);
   --sidebar-w: 272px;
   --mono: "Nordwand Mono", ui-monospace, "JetBrains Mono", "Cascadia Code", "Fira Code", Menlo, Consolas, "DejaVu Sans Mono", monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -72,17 +81,21 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #app { display: flex; height: 100%; }
 #sidebar {
   width: var(--sidebar-w); flex: none; display: flex; flex-direction: column;
-  background: var(--panel); border-right: 1px solid var(--line);
+  background: var(--panel); border-right: 1px solid var(--line-4);
+  /* Over the middle of the app (whose window mode is a layer of its own), under what floats over the whole page. */
+  position: relative; z-index: 15;
+  box-shadow: 1px 0 0 color-mix(in srgb, var(--shade) 55%, transparent), 8px 0 28px color-mix(in srgb, var(--shade) 62%, transparent);
 }
 #rail {
   display: none; width: 44px; flex: none; flex-direction: column; align-items: center; gap: 8px;
-  padding: 10px 0; background: var(--panel); border-right: 1px solid var(--line);
+  padding: 10px 0; background: linear-gradient(90deg, var(--chrome), var(--panel)); border-right: 1px solid var(--line-4);
+  position: relative; z-index: 15; box-shadow: 4px 0 16px color-mix(in srgb, var(--shade) 42%, transparent);
 }
 #rail .conn { margin-top: auto; margin-bottom: 4px; }
 #app.collapsed #sidebar { display: none; }
 /* Drag handle on the sidebar's right edge; overlaps the border on both sides. */
 #sidebar-resizer {
-  flex: none; width: 9px; margin: 0 -5px 0 -4px; position: relative; z-index: 5;
+  flex: none; width: 9px; margin: 0 -5px 0 -4px; position: relative; z-index: 16;
   cursor: col-resize; touch-action: none; outline: none;
 }
 #sidebar-resizer::after {
@@ -98,6 +111,9 @@ body.resizing #main { pointer-events: none; }
 #app.collapsed #rail { display: flex; }
 
 .sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 12px 10px 14px; }
+/* Three levels: the head and the foot are raised, the list is sunk between them, the session on screen floats. */
+.sidebar-head, .head-tools-wrap, #sidebar > .search { background: var(--chrome); }
+#sidebar > .layouts { background: var(--chrome); }
 /* A narrow sidebar clips the title rather than pushing it into the buttons. */
 .sidebar-head .brand { min-width: 0; overflow: hidden; white-space: nowrap; }
 .head-actions { display: flex; gap: 6px; flex: none; }
@@ -105,16 +121,53 @@ body.resizing #main { pointer-events: none; }
   width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2);
   display: grid; place-items: center; font-size: 16px; line-height: 1; padding: 0;
 }
+#sidebar .icon-btn, #sidebar .head-tool, #rail .icon-btn {
+  background: linear-gradient(var(--raise), var(--panel-2)); box-shadow: var(--lit), var(--lift-1);
+  transition: box-shadow .12s, transform .12s;
+}
+#sidebar .icon-btn:hover:not(:disabled), #sidebar .head-tool:hover, #rail .icon-btn:hover:not(:disabled) { box-shadow: var(--lit), var(--lift-2); transform: translateY(-1px); }
+#sidebar .icon-btn:active:not(:disabled), #sidebar .head-tool:active, #rail .icon-btn:active:not(:disabled) {
+  box-shadow: inset 0 2px 4px color-mix(in srgb, var(--shade) 45%, transparent); transform: none;
+}
+#sidebar .head-tool.on, #sidebar .head-tool[aria-expanded="true"], #sidebar .icon-btn.on, #rail .icon-btn.on {
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel-2)); box-shadow: inset 0 2px 4px color-mix(in srgb, var(--shade) 38%, transparent);
+}
 .icon-btn:hover, .icon-btn:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
 
-#tabs { list-style: none; margin: 0; padding: 4px 8px 12px; flex: 1; overflow-y: auto; }
+.tabs-well { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; background: var(--well); }
+.tabs-well::before, .tabs-well::after { content: ""; position: absolute; left: 0; right: 0; z-index: 2; pointer-events: none; }
+.tabs-well::before {
+  top: 0; height: 12px; border-top: 1px solid color-mix(in srgb, var(--shade) 60%, transparent);
+  background: linear-gradient(color-mix(in srgb, var(--shade) 55%, transparent), transparent);
+}
+.tabs-well::after { bottom: 0; height: 8px; background: linear-gradient(transparent, color-mix(in srgb, var(--shade) 26%, transparent)); }
+#tabs { list-style: none; margin: 0; padding: 8px 8px 12px; flex: 1; min-height: 0; overflow-y: auto; }
 .tab {
   display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px;
   color: var(--muted); cursor: pointer; user-select: none; border: 1px solid transparent;
 }
-.tab:hover { background: var(--panel-2); color: var(--text); }
+.tab:hover { background: var(--panel-2); color: var(--text); box-shadow: var(--lit), var(--lift-2); }
 .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.tab.active { background: var(--panel-2); color: var(--text); border-color: var(--line); }
+/* The session on screen: a card above the list, like the window in focus in window mode. */
+.tab.active {
+  background: linear-gradient(var(--raise), var(--panel-2)); color: var(--text); border-color: var(--line-3);
+  box-shadow: var(--lit), var(--lift-3), 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.tab.active::after { content: ""; position: absolute; left: -1px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+/* Every session is a card lying in the well: it rises under the pointer, and higher still on screen. */
+#tabs > li.tab:not(.active):not(.tint):not(.drop-before):not(.drop-after):not(.drop-into) {
+  background: var(--chrome); box-shadow: var(--lit), var(--lift-1);
+}
+#tabs > li.tab:not(.active):not(.tint):not(.drop-before):not(.drop-after):not(.drop-into):hover {
+  background: linear-gradient(var(--raise), var(--panel-2)); box-shadow: var(--lit), var(--lift-2);
+}
+#tabs > li.tab { margin-top: 4px; }
+@media (min-width: 701px) {
+  #tabs > li.tab:not(.tint) .actions {
+    top: 1px; bottom: 1px; transform: none; align-items: center; border-radius: 0 5px 5px 0;
+    background: linear-gradient(var(--raise), var(--panel-2));
+  }
+}
 .tab.dragging { opacity: .4; }
 .tab.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .tab.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
@@ -146,7 +199,7 @@ body.resizing #main { pointer-events: none; }
   position: relative; display: flex; align-items: center; gap: 6px; padding: 6px 8px; margin-top: 2px; border-radius: 6px;
   color: var(--muted); cursor: pointer; user-select: none; border: 1px solid transparent; font-weight: 600; font-size: 13px;
 }
-.folder:hover { background: var(--panel-2); color: var(--text); }
+.folder:hover { background: var(--panel-2); color: var(--text); box-shadow: var(--lit), var(--lift-2); }
 .folder:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .folder .chev { width: 10px; font-size: 10px; flex: none; }
 .folder .folder-icon { display: grid; flex: none; color: var(--accent); opacity: .8; }
@@ -204,15 +257,28 @@ body.resizing #main { pointer-events: none; }
 .sep-row.tint { background: color-mix(in srgb, var(--tint) 22%, transparent); }
 .tint .actions { background: color-mix(in srgb, var(--tint) 26%, var(--panel)); box-shadow: -12px 0 10px -2px color-mix(in srgb, var(--tint) 26%, var(--panel)); }
 .folder.tint .folder-icon { color: var(--tint); opacity: 1; }
+.tab.tint, .folder.tint, .sep-row.tint {
+  background-image: linear-gradient(color-mix(in srgb, var(--hi) 4%, transparent), transparent);
+  box-shadow: var(--lit), var(--lift-2);
+}
+.tab.tint.active { box-shadow: var(--lit), var(--lift-3); }
+.tint.tint-open-top { box-shadow: var(--lift-2); background-image: none; }
+.tint.tint-open-bottom { box-shadow: var(--lit); }
+.tint.tint-open-top.tint-open-bottom { box-shadow: none; }
+.tab.tint.active.tint-open-top, .tab.tint.active.tint-open-bottom { box-shadow: var(--lit), var(--lift-3); }
 .tint-open-bottom { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .tint-open-top { border-top-left-radius: 0; border-top-right-radius: 0; margin-top: 0; }
+#tabs > li.tab.tint-open-top { margin-top: 0; }
+/* Where a dragged row will land shows on any row, coloured or not. */
+#tabs > li.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+#tabs > li.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
 /* Selected to be coloured. */
 .tab.picked, .folder.picked, .sep-row.picked { outline: 2px solid var(--accent); outline-offset: -2px; }
 #sidebar.selecting .tab, #sidebar.selecting .folder, #sidebar.selecting .sep-row { cursor: copy; }
 .head-tool.on { color: var(--accent); border-color: var(--accent); }
 /* The bar and the buttons set a display of their own, which would show them while hidden. */
 .select-bar[hidden], #add-sep[hidden], #select-btn[hidden] { display: none; }
-.select-bar { padding: 8px 12px 10px; border-top: 1px solid var(--line); background: var(--panel); display: grid; gap: 8px; }
+.select-bar { padding: 8px 12px 10px; border-top: 1px solid var(--line); background: var(--chrome); box-shadow: var(--lit); display: grid; gap: 8px; }
 .select-info { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
 .palette { display: flex; flex-wrap: wrap; gap: 6px; }
 .swatch { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); padding: 0; background: var(--tint); cursor: pointer; }
@@ -221,6 +287,7 @@ body.resizing #main { pointer-events: none; }
 
 .sidebar-foot {
   display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line);
+  background: var(--chrome); box-shadow: var(--lit);
   font-size: 12px; color: var(--muted);
 }
 .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -343,7 +410,7 @@ body.resizing #main { pointer-events: none; }
 .xterm .xterm-viewport { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 
 @media (max-width: 700px) {
-  #app #rail { display: flex; }
+  #app #rail { display: flex; z-index: auto; }
   #terms { bottom: 44px; }
   #keybar {
     display: flex; position: absolute; left: 0; right: 0; bottom: 0; height: 44px; gap: 4px;
