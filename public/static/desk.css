@@ -89,6 +89,56 @@ body.desk-busy .desk-pan { cursor: grabbing; }
 .desk-lost[hidden] { display: none; }
 .desk-lost:hover { border-color: var(--accent); }
 
+/* ---------- drawing (draw.js) ---------- */
+/* Shapes lie under the windows; those drawn over a window lie over them. Neither takes the pointer. */
+.desk-ink { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.desk-ink.over { z-index: 5500; }
+.desk-ink path {
+  fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round;
+  stroke-width: max(calc(var(--sw, 2) * 1px), calc(var(--thin, 1) * 1px));
+}
+.desk-ink path.fill { fill: currentColor; fill-opacity: .2; stroke: none; }
+.desk-ink path.hatch { stroke-width: max(calc(var(--sw, 2) * .55px), calc(var(--thin, 1) * .7px)); stroke-opacity: .7; }
+.desk-ink g.picked { filter: drop-shadow(0 0 3px var(--accent)); }
+
+/* While drawing: a sheet over the desktop takes the pointer. */
+.desk-draw { position: absolute; inset: 0; z-index: 9060; overflow: clip; touch-action: none; cursor: crosshair; }
+.desk-draw[data-tool="select"] { cursor: default; }
+.desk-draw[data-tool="text"] { cursor: text; }
+.desk-draw[data-tool="eraser"] { cursor: cell; }
+.desk-draw[hidden], .desk-tools[hidden], .dd-box[hidden] { display: none; }
+.dd-box { position: absolute; border: 1px dashed color-mix(in srgb, var(--accent) 80%, transparent); pointer-events: none; }
+.dd-box.ends { border-color: transparent; }
+.dd-lasso { position: absolute; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); pointer-events: none; }
+.dd-h { position: absolute; width: 11px; height: 11px; margin: -6px 0 0 -6px; background: var(--bg); border: 1.5px solid var(--accent); border-radius: 3px; pointer-events: auto; }
+.dd-h.nw { left: 0; top: 0; cursor: nwse-resize; } .dd-h.se { left: 100%; top: 100%; cursor: nwse-resize; }
+.dd-h.ne { left: 100%; top: 0; cursor: nesw-resize; } .dd-h.sw { left: 0; top: 100%; cursor: nesw-resize; }
+.dd-h.n { left: 50%; top: 0; cursor: ns-resize; } .dd-h.s { left: 50%; top: 100%; cursor: ns-resize; }
+.dd-h.w { left: 0; top: 50%; cursor: ew-resize; } .dd-h.e { left: 100%; top: 50%; cursor: ew-resize; }
+.dd-h.a, .dd-h.b { border-radius: 50%; cursor: move; }
+
+.desk-tools {
+  position: absolute; z-index: 9760; top: 10px; left: 10px; right: 10px; width: fit-content; max-width: calc(100% - 20px); margin: 0 auto;
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; row-gap: 4px; padding: 5px;
+  background: color-mix(in srgb, var(--float) 97%, transparent); border: 1px solid var(--line-5); border-radius: 11px;
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--shade) 50%, transparent);
+}
+.dt-group { display: flex; align-items: center; gap: 2px; padding: 0 5px; }
+.dt-group + .dt-group { border-left: 1px solid var(--line-5); }
+.dt-btn { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 7px; background: none; color: var(--text); cursor: pointer; }
+.dt-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--hi) 10%, transparent); }
+.dt-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--accent); }
+.dt-btn:disabled { opacity: .35; cursor: default; }
+.dt-btn[hidden] { display: none; }
+.dt-done { color: var(--ok); }
+.dt-ink { width: 20px; height: 20px; margin: 0 2px; padding: 0; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--shade) 35%, transparent); cursor: pointer; }
+.dt-ink:hover { transform: scale(1.15); }
+.dt-ink[aria-pressed="true"], .dt-custom.chosen { box-shadow: 0 0 0 2px var(--float), 0 0 0 4px var(--accent); }
+.dt-custom { overflow: hidden; background: conic-gradient(#f66, #fd4, #6d6, #4cf, #a7f, #f66); }
+.dt-custom::-webkit-color-swatch-wrapper { padding: 0; }
+.dt-custom::-webkit-color-swatch { border: 0; opacity: 0; }
+.dt-custom.chosen::-webkit-color-swatch { opacity: 1; }
+
 /* ---------- a window ---------- */
 .dw {
   position: absolute; display: flex; flex-direction: column; min-width: 0;

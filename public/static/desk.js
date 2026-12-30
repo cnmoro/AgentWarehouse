@@ -8,7 +8,7 @@
 // snap assist, shared borders), with a taskbar below. The terminals and panels
 // are the same elements the split view uses, moved into the windows; turning
 // the mode off puts them back. The view moves over the desktop and zooms out of
-// it, and texts can be written on it to name blocks of windows.
+// it, texts can be written on it to name blocks of windows, and it can be drawn on (draw.js).
 //
 // The windows belong to the browser window (winStorage), like the split panes.
 
@@ -94,6 +94,7 @@ window.Desk = (() => {
     fit: line('M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4M7 8h6v4H7z', 1.5),
     text: line('M5 6V4.500h10V6M10 4.500v11M8 15.500h4', 1.6),
     edit: line('M4 16l1-4L13.500 3.500l3 3L8 15zM12 5l3 3', 1.4),
+    draw: line('M3 16.500c2.500-3 4 1 6.500-1M7.500 12.500l.7-2.800L15 3l2 2-6.800 6.700z', 1.4),
     trash: line('M4.500 6h11M8 6V4h4v2M6 6l.7 10h6.600L14 6', 1.4),
   };
   const icon = (name) => svg(BUTTON[name], 'currentColor');
@@ -102,7 +103,7 @@ window.Desk = (() => {
 
   // ------------------------------------------------------------------ state
   const S = { on: false, wins: [], notes: [], picked: new Set(), geo: {}, z: 1, focus: null, apps: {}, seq: 0 };
-  let usageBtn, desk, area, bar, barItems, preview, flyout, peek, assistEl, popup, menu, hint;
+  let usageBtn, desk, area, bar, barItems, preview, flyout, peek, assistEl, popup, menu, hint, ink, drawBtn;
   const pendingPanels = new Map(); // kind -> saved window, for panels reopened after a reload
   const restoring = new Set();     // panels being reopened in their old place
   const restoredPath = new Map();  // and, for Files, the folder each was showing
@@ -277,6 +278,10 @@ window.Desk = (() => {
       if (!off) seen = true;
       if (off !== n.el.classList.contains('culled')) n.el.classList.toggle('culled', off);
     }
+    if (ink.count()) {
+      any = true;
+      if (ink.cull()) seen = true;
+    }
     lostBtn.hidden = !any || seen;
     return changed;
   }
@@ -306,6 +311,7 @@ window.Desk = (() => {
         origin = { x: cam.x, y: cam.y };
         for (const w of S.wins) { w.el.classList.remove('anim'); paint(w); }
         for (const n of S.notes) paintNote(n);
+        ink.paint(origin);
       }
     }
     world.style.transform = rest ? '' : `translate3d(${device((origin.x - cam.x) * cam.z)}px, ${device((origin.y - cam.y) * cam.z)}px, 0) scale(${cam.z})`;
@@ -326,6 +332,7 @@ window.Desk = (() => {
       renderers();
     }
     placeLabelBar();
+    ink.camera();
     zoomBtn.textContent = `${Math.round(cam.z * 100)}%`;
   }
 
@@ -385,7 +392,7 @@ window.Desk = (() => {
     return { x: (x0 + x1) / 2 - W / z / 2, y: (y0 + y1) / 2 - H / z / 2, z };
   }
   const noteRect = (n) => ({ x: n.x, y: n.y, w: n.el.offsetWidth || n.size * 6, h: n.el.offsetHeight || n.size * 1.4 });
-  const everything = () => [...S.wins.filter((w) => !w.min).map((w) => rectOf(w)), ...S.notes.map(noteRect)];
+  const everything = () => [...S.wins.filter((w) => !w.min).map((w) => rectOf(w)), ...S.notes.map(noteRect), ...ink.rects()];
   function fitAll() {
     const rects = everything();
     if (rects.length) flyCamera(frameOf(rects), 320);
@@ -396,7 +403,7 @@ window.Desk = (() => {
     const REACH = 140;
     const close = (a, b) => a.x < b.x + b.w + REACH && b.x < a.x + a.w + REACH && a.y < b.y + b.h + REACH && b.y < a.y + a.h + REACH;
     const block = [noteRect(n)];
-    let rest = S.wins.filter((w) => !w.min).map((w) => rectOf(w));
+    let rest = [...S.wins.filter((w) => !w.min).map((w) => rectOf(w)), ...ink.rects()];
     for (let grew = true; grew;) {
       const joined = rest.filter((r) => block.some((b) => close(r, b)));
       grew = joined.length > 0;
@@ -497,7 +504,7 @@ window.Desk = (() => {
   function pick(items) {
     if (!items.length && !S.picked.size) return;
     S.picked = new Set(items);
-    for (const x of [...S.wins, ...S.notes]) x.el.classList.toggle('picked', S.picked.has(x));
+    for (const x of [...S.wins, ...S.notes, ...ink.shapes()]) x.el.classList.toggle('picked', S.picked.has(x));
     placeLabelBar();
   }
 
@@ -511,14 +518,17 @@ window.Desk = (() => {
       marquee.hidden = false;
       Object.assign(marquee.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
       const touches = (r) => { const s = toScreen(r); return s.x < box.x + box.w && s.x + s.w > box.x && s.y < box.y + box.h && s.y + s.h > box.y; };
-      pick([...S.wins.filter((w) => !w.min && touches(rectOf(w))), ...S.notes.filter((n) => touches(noteRect(n)))]);
+      // A drawing only when the box holds the whole of it: one that frames a block is not picked from inside.
+      const holds = (r) => { const s = toScreen(r); return s.x >= box.x && s.x + s.w <= box.x + box.w && s.y >= box.y && s.y + s.h <= box.y + box.h; };
+      pick([...S.wins.filter((w) => !w.min && touches(rectOf(w))), ...S.notes.filter((n) => touches(noteRect(n))), ...ink.shapes().filter((s) => holds(s.box))]);
     }, () => { marquee.hidden = true; });
   }
 
   // What is picked keeps its arrangement: screens move along, so snapped windows stay snapped.
   function startGroupMove(e, onClick) {
     const sx = e.clientX, sy = e.clientY;
-    const items = [...S.picked].map((x) => ({ x, at: x.at ? { ...x.at } : null, px: x.x, py: x.y }));
+    const items = [...S.picked].map((x) => ({ x, at: x.at ? { ...x.at } : null, px: x.x, py: x.y, d: x.ink ? x.d : null }));
+    const drawn = ink.records();
     let moved = false;
     closeAssist();
     hidePopup();
@@ -527,6 +537,7 @@ window.Desk = (() => {
       moved = true;
       const dx = Math.round((ev.clientX - sx) / cam.z), dy = Math.round((ev.clientY - sy) / cam.z);
       for (const it of items) {
+        if (it.d) { ink.place(it.x, it.d, dx, dy); continue; }
         it.x.x = it.px + dx;
         it.x.y = it.py + dy;
         if (it.at) { it.x.at = { x: it.at.x + dx, y: it.at.y + dy }; it.x.el.classList.remove('anim'); paint(it.x); }
@@ -534,8 +545,12 @@ window.Desk = (() => {
       }
       placeLabelBar();
     }, (ev, cancelled) => {
-      if (cancelled) for (const it of items) { it.x.x = it.px; it.x.y = it.py; if (it.at) it.x.at = it.at; else paintNote(it.x); }
+      if (cancelled) for (const it of items) {
+        if (it.d) { ink.place(it.x, it.d, 0, 0); continue; }
+        it.x.x = it.px; it.x.y = it.py; if (it.at) it.x.at = it.at; else paintNote(it.x);
+      }
       if (!moved) { if (onClick) onClick(); return; }
+      if (!cancelled && items.some((it) => it.d)) ink.checkpoint(drawn);
       commit({ focus: true });
       showCamera(false);
     });
@@ -570,12 +585,14 @@ window.Desk = (() => {
     area.addEventListener('dblclick', (e) => {
       if (!isBackground(e.target)) return;
       const { px, py } = pointer(e);
-      addNote(toWorld(px, py));
+      const p = toWorld(px, py), s = ink.hit(p);
+      if (s) ink.enter({ pick: s });
+      else addNote(p);
     });
     // Ctrl+wheel (and pinching) zooms; over the background, or zoomed out, the wheel moves the view.
     area.addEventListener('wheel', (e) => {
       const zooming = e.ctrlKey || e.metaKey || panHeld;
-      if (!zooming && !(cam.z < 1 || isBackground(e.target))) return;
+      if (!zooming && !(cam.z < 1 || isBackground(e.target) || ink.owns(e.target))) return;
       if (!zooming && e.target.closest('.snapfly, .assist, .usage')) return;
       e.preventDefault();
       e.stopPropagation();
@@ -714,13 +731,13 @@ window.Desk = (() => {
   }
 
   // At the given point of the desktop, or near the top of the view; sized to read well from where the view is.
-  function addNote(at = null) {
+  function addNote(at = null, colour = 0) {
     if (!S.on) return;
     const { W } = size();
     const want = 30 / cam.z;
     const px = SIZES.reduce((a, [, v]) => (Math.abs(v - want) < Math.abs(a - want) ? v : a), SIZES[0][1]);
     const p = at || toWorld(W / 2 - 100, 28);
-    const n = createNote(Math.round(p.x), Math.round(at ? p.y - px * 0.6 : p.y), '', px, 0);
+    const n = createNote(Math.round(p.x), Math.round(at ? p.y - px * 0.6 : p.y), '', px, colour);
     hint.hidden = true;
     editNote(n);
   }
@@ -792,11 +809,11 @@ window.Desk = (() => {
     for (const w of pendingPanels.values()) wins.push(w);
     const v = view();
     const notes = S.notes.filter((n) => n.text).map((n) => ({ x: Math.round(n.x), y: Math.round(n.y), t: n.text, s: n.size, c: n.ink }));
-    return { on: S.on || S.wanted === true, wins, geo: S.geo, notes, cam: [v.x, v.y, v.z] };
+    return { on: S.on || S.wanted === true, wins, geo: S.geo, notes, draw: ink.data(), cam: [v.x, v.y, v.z] };
   }
   // What is where, leaving out the view and the order in front: what "a different arrangement" means.
-  const arrangement = (d) => JSON.stringify([(d.wins || []).map((w) => [w.k, w.t, w.r, w.a, w.s, w.m, w.n, w.u]).sort((a, b) => String(a).localeCompare(String(b))), d.notes || []]);
-  const howMany = (d) => (d.wins?.length || 0) + (d.notes?.length || 0);
+  const arrangement = (d) => JSON.stringify([(d.wins || []).map((w) => [w.k, w.t, w.r, w.a, w.s, w.m, w.n, w.u]).sort((a, b) => String(a).localeCompare(String(b))), d.notes || [], ...(d.draw?.length ? [d.draw] : [])]);
+  const howMany = (d) => (d.wins?.length || 0) + (d.notes?.length || 0) + (d.draw?.length || 0);
 
   let saveTimer = null;
   function saveNow() {
@@ -850,7 +867,13 @@ window.Desk = (() => {
     if (every && past.length && Date.now() - past[0].kept < every) return;
     past.unshift({ at: entry.at || Date.now(), kept: Date.now(), desk: { ...entry.desk, geo: {} } });
     past.length = Math.min(past.length, KEEP_PAST);
-    while (past.length > 1 && JSON.stringify(past).length > 700000) past.pop();
+    while (past.length > 1 && JSON.stringify(past).length > 700000) {
+      // Drawings are the bulk of it: older copies give theirs up before whole arrangements are dropped. (One without
+      // drawings, brought back, leaves those on screen as they are.)
+      const old = past.slice(5).reverse().find((p) => p.desk.draw);
+      if (old) delete old.desk.draw;
+      else past.pop();
+    }
     await writeStore(PAST, past);
   }
 
@@ -940,9 +963,9 @@ window.Desk = (() => {
     const now = arrangement(deskData());
     const items = past.filter((p) => arrangement(p.desk) !== now).slice(0, 24).map((p) => {
       const d = new Date(p.at);
-      const wins = p.desk.wins?.length || 0, texts = p.desk.notes || [];
+      const wins = p.desk.wins?.length || 0, texts = p.desk.notes || [], drawn = p.desk.draw?.length || 0;
       const names = texts.map((n) => String(n.t).split('\n')[0]).join(', ').slice(0, 40);
-      const label = `${two(d.getDate())}/${two(d.getMonth() + 1)} ${two(d.getHours())}:${two(d.getMinutes())} · ${wins} window${wins === 1 ? '' : 's'}${names ? ` · ${names}` : ''}`;
+      const label = `${two(d.getDate())}/${two(d.getMonth() + 1)} ${two(d.getHours())}:${two(d.getMinutes())} · ${wins} window${wins === 1 ? '' : 's'}${drawn ? ` · ${drawn} drawn` : ''}${names ? ` · ${names}` : ''}`;
       return [label, () => bringBack(p)];
     });
     if (!items.length) { toast('No earlier layout yet: they are kept as you change the desktop.'); return; }
@@ -2101,6 +2124,7 @@ window.Desk = (() => {
   }
 
   // ------------------------------------------------------------------ taskbar
+  const showHint = () => { hint.hidden = ink.active() || S.wins.some((w) => !w.min) || S.notes.length > 0 || ink.count() > 0; };
   let barKey = '';
   function renderBar() {
     if (!S.on) return;
@@ -2109,7 +2133,7 @@ window.Desk = (() => {
     const dead = (w) => w.kind === 'term' && state.tabs.some((t) => t.id === w.tabId && !t.alive);
     const busy = (w) => w.kind === 'term' && tabsOf(w.gid).some((t) => state.activity.has(t.id));
     const key = list.map((w) => [w.id, titleOf(w), appOf(w), w.min, w === S.focus, busy(w), dead(w)].join(':')).join('|');
-    hint.hidden = S.wins.some((w) => !w.min) || S.notes.length > 0;
+    showHint();
     if (key === barKey) return;
     barKey = key;
     hidePopup();
@@ -2510,7 +2534,7 @@ window.Desk = (() => {
       if (!assistEl.hidden) { e.preventDefault(); e.stopPropagation(); closeAssist(); return; }
       if (flyOwner) { hideFlyout(); }
     }
-    const zoomKey = chord && { Digit0: () => zoomTo(1), Digit9: fitAll, Equal: () => zoomTo(cam.z * 1.25), Minus: () => zoomTo(cam.z / 1.25), KeyT: () => addNote() }[e.code];
+    const zoomKey = chord && { Digit0: () => zoomTo(1), Digit9: fitAll, Equal: () => zoomTo(cam.z * 1.25), Minus: () => zoomTo(cam.z / 1.25), KeyT: () => addNote(), KeyP: () => ink.toggle() }[e.code];
     if (zoomKey) {
       e.preventDefault();
       e.stopPropagation();
@@ -2545,6 +2569,30 @@ window.Desk = (() => {
     lostBtn.hidden = true;
     for (const x of [marquee, panSheet, ...guides]) x.hidden = true;
     buildLabelBar();
+    ink = window.DeskInk({
+      area, world, cam, inks: INKS, pointer, toWorld, toScreen, inView, holdPan, addNote,
+      menu: openMenu,
+      textDone: () => pick([]),
+      keep: () => { keepNext = true; },
+      overWindow: (p) => S.wins.some((w) => {
+        if (w.min) return false;
+        const r = rectOf(w);
+        return p.x > r.x + 2 && p.x < r.x + r.w - 2 && p.y > r.y + 2 && p.y < r.y + r.h - 2;
+      }),
+      changed() {
+        for (const x of S.picked) if (x.ink && !ink.shapes().includes(x)) S.picked.delete(x); // deleted
+        touched = Date.now();
+        save();
+        cull();
+        showHint();
+      },
+      mode(active) {
+        if (active) { hideMenu(); closeAssist(); hidePopup(); pick([]); }
+        drawBtn.classList.toggle('on', active);
+        drawBtn.setAttribute('aria-pressed', String(active));
+        showHint();
+      },
+    });
     area.append(grid, hint, world, preview, peek, ...guides, marquee, labelBar, lostBtn, flyout, assistEl, panSheet);
     bar = el('div', 'taskbar');
     bar.setAttribute('role', 'toolbar');
@@ -2554,6 +2602,7 @@ window.Desk = (() => {
       openMenu([['Tile windows', tile], ['Cascade', cascade], ['Show desktop', showDesktop], null, ['Earlier layouts…', () => showPast(r.left, r.top - 420)], null, ['Leave window mode', toggle]], r.left, r.top - 210);
     });
     const zooming = el('div', 'tb-zoom');
+    drawBtn = button('tb-btn tb-draw', icon('draw'), 'Draw on the desktop (Alt+Shift+P)', () => ink.toggle());
     zoomBtn = button('tb-pct', '100%', 'Zoom, and the places with a text', (e) => {
       const r = e.currentTarget.getBoundingClientRect();
       const places = S.notes.filter((n) => n.text).slice(0, 14).map((n) => [`Go to: ${n.text.split('\n')[0].slice(0, 32)}`, () => goToBlock(n)]);
@@ -2569,6 +2618,7 @@ window.Desk = (() => {
       button('tb-btn', icon('in'), 'Zoom in (Alt+Shift+=)', () => zoomTo(cam.z * 1.25)),
       button('tb-btn', icon('fit'), 'Show everything (Alt+Shift+9)', () => fitAll()),
       button('tb-btn', icon('text'), 'Write a text on the desktop (Alt+Shift+T, or double-click the background)', () => addNote()),
+      drawBtn,
       capsPill,
     );
     barItems = el('div', 'tb-items');
@@ -2600,8 +2650,9 @@ window.Desk = (() => {
       if (!isBackground(e.target)) return;
       e.preventDefault();
       const { px, py } = pointer(e);
-      const p = toWorld(px, py);
-      openMenu([['Write a text here', () => addNote(p)], ...(panelAvailable('files') ? [['New Files window', () => newFiles()]] : []), ['Show everything', fitAll], null, ['Tile windows', tile], ['Cascade', cascade], ['Show desktop', showDesktop], null, ['Earlier layouts…', () => showPast(e.clientX, e.clientY)], null, ['Leave window mode', toggle]], e.clientX, e.clientY);
+      const p = toWorld(px, py), s = ink.hit(p);
+      openMenu([...(s ? [['Edit this drawing', () => ink.enter({ pick: s })], ['Delete this drawing', () => ink.remove([s])], null] : []),
+        ['Draw on the canvas  (Alt+Shift+P)', () => ink.enter()], ['Write a text here', () => addNote(p)], ...(panelAvailable('files') ? [['New Files window', () => newFiles()]] : []), ['Show everything', fitAll], null, ['Tile windows', tile], ['Cascade', cascade], ['Show desktop', showDesktop], null, ['Earlier layouts…', () => showPast(e.clientX, e.clientY)], null, ['Leave window mode', toggle]], e.clientX, e.clientY);
     });
     bindCanvas();
 
@@ -2718,6 +2769,7 @@ window.Desk = (() => {
     hideMenu();
     dragEnd();
     holdPan(false);
+    ink.exit();
     pick([]);
     for (const w of S.wins.filter((x) => x.kind !== 'term' && x.kind !== 'ssh')) {
       // Kept for when the mode comes back.
@@ -2780,6 +2832,7 @@ window.Desk = (() => {
 
   // Makes the windows and texts of a saved desktop; says whether window mode was on.
   function readDesk(saved) {
+    if (Array.isArray(saved.draw)) ink.load(saved.draw);
     S.geo = saved.geo && typeof saved.geo === 'object' ? saved.geo : {};
     if (Array.isArray(saved.cam) && saved.cam.every(Number.isFinite)) Object.assign(cam, { x: saved.cam[0], y: saved.cam[1], z: clamp(saved.cam[2], MIN_Z, 1) });
     for (const n of Array.isArray(saved.notes) ? saved.notes.slice(0, 200) : []) {

@@ -288,8 +288,20 @@ Not offered on phones.
   write a name over a block of windows. A text keeps a readable size when seen
   from far, has four sizes and six colours, and the zoom menu in the taskbar
   lists them to jump to a block.
+- **Drawing:** the pencil button in the taskbar, **Alt+Shift+P** or a right
+  click on the background opens a toolbar to draw on the desktop with a
+  hand-drawn look: pencil (P), line (L), arrow (A), rectangle (R), rounded
+  rectangle (Shift+R), ellipse (O), diamond (D), text (T) and eraser (E), with
+  six theme colours or any other, three widths, and hatched or solid fill.
+  Shift keeps squares, circles and 15° angles; Alt draws from the middle. The
+  select tool (V) moves, resizes and recolours; Ctrl+Z, Ctrl+Shift+Z, Ctrl+A,
+  Ctrl+D, Delete and the arrow keys work as usual, [ and ] send behind or over
+  the windows, Space or the middle button move the view, and Esc finishes.
+  Drawings lie under the windows, except those drawn across one. Outside
+  drawing they cannot be moved by accident; double-click one to edit it.
 - **Moving a block:** Shift+drag on the background draws a box; drag one of the
-  picked windows or texts and they all move, snapped ones staying snapped.
+  picked windows or texts and they all move, snapped ones staying snapped, along
+  with the drawings wholly inside the box.
   Caps Lock still toggles capitals in the system, as the page cannot stop it; a
   CAPS mark in the taskbar shows when it is on.
 - **Keys:** Alt+Shift+arrows snaps, maximises, restores and minimises the window
@@ -309,8 +321,8 @@ Not offered on phones.
   gauge button in the taskbar keeps it above them.
 - A **saved layout** opens as snapped windows, with the other windows minimised.
 
-Each browser window keeps its own desktop (windows, texts, view) and gets it back
-on reload. The one last changed is also saved on the server, in
+Each browser window keeps its own desktop (windows, texts, drawings, view) and
+gets it back on reload. The one last changed is also saved on the server, in
 `~/.agent-warehouse/desktop-<port>.json` of the account running it, so another
 browser or address opens with it. Earlier arrangements are kept beside it:
 **Earlier layouts…** (the arrange button, or a right click on the background)
