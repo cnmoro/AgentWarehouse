@@ -127,10 +127,10 @@ body.resizing #main { pointer-events: none; }
 }
 #sidebar .icon-btn:hover:not(:disabled), #sidebar .head-tool:hover, #rail .icon-btn:hover:not(:disabled) { box-shadow: var(--lit), var(--lift-2); transform: translateY(-1px); }
 #sidebar .icon-btn:active:not(:disabled), #sidebar .head-tool:active, #rail .icon-btn:active:not(:disabled) {
-  box-shadow: inset 0 2px 4px color-mix(in srgb, var(--shade) 45%, transparent); transform: none;
+  box-shadow: var(--lit), var(--lift-1); transform: none;
 }
 #sidebar .head-tool.on, #sidebar .head-tool[aria-expanded="true"], #sidebar .icon-btn.on, #rail .icon-btn.on {
-  background: color-mix(in srgb, var(--accent) 18%, var(--panel-2)); box-shadow: inset 0 2px 4px color-mix(in srgb, var(--shade) 38%, transparent);
+  background: linear-gradient(color-mix(in srgb, var(--accent) 22%, var(--raise)), color-mix(in srgb, var(--accent) 18%, var(--panel-2)));
 }
 .icon-btn:hover, .icon-btn:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
 
@@ -234,11 +234,11 @@ body.resizing #main { pointer-events: none; }
 .tab.drop-into, .folder.drop-into { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--accent); }
 
 /* Separators: a line across the list that only divides it; drag to move, ✕ on hover removes it. */
-.sep-row { position: relative; display: flex; align-items: center; height: 17px; padding: 0 8px; border-radius: 6px; cursor: grab; border: 1px solid transparent; }
+.sep-row { position: relative; display: flex; align-items: center; height: 18px; padding: 0 8px; border-radius: 6px; cursor: grab; border: 1px solid transparent; }
 .sep-line { flex: 1; height: 2px; border-radius: 1px; background: var(--line); }
 .sep-row:hover .sep-line { background: var(--muted); }
 .sep-row.tint .sep-line { background: var(--tint); }
-.sep-row .actions { display: none; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: var(--panel); padding-left: 4px; }
+.sep-row .actions { display: none; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: var(--well); padding-left: 4px; }
 .sep-row:hover .actions { display: flex; }
 .sep-row .actions button { border: 0; background: transparent; color: var(--muted); width: 20px; height: 15px; border-radius: 4px; padding: 0; font-size: 11px; line-height: 1; }
 .sep-row .actions button:hover { background: var(--line); color: var(--err); }
@@ -269,6 +269,12 @@ body.resizing #main { pointer-events: none; }
 .tint-open-bottom { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .tint-open-top { border-top-left-radius: 0; border-top-right-radius: 0; margin-top: 0; }
 #tabs > li.tab.tint-open-top { margin-top: 0; }
+/* A separator: the same room over and under its line, as seen. */
+#tabs > li.sep-row:not(.tint-open-top), #tabs > li.sep-row + li:not(.tint-open-top) { margin-top: 6px; }
+/* A folder's head has no face of its own (unless coloured, or framed for holding the session on screen): what shows
+   is its icon and name, well inside the row, so the row comes closer to the line. */
+#tabs > li.folder:not(.tint):not(.has-active) + li.sep-row { margin-top: -2px; }
+#tabs > li.sep-row + li.folder:not(.tint):not(.has-active) { margin-top: -6px; }
 /* Where a dragged row will land shows on any row, coloured or not. */
 #tabs > li.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 #tabs > li.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
