@@ -18,6 +18,7 @@ class Events {
     this.seq = Math.floor(Date.now() / 1000) * 1000; // cursors from before a restart stay in the past
     this.last = new Map(); // tab -> { status, agent, changed, looked, screen }
     this.waiters = new Set();
+    this.listeners = new Set();
     this.primed = false;
     this.timer = null;
   }
@@ -35,6 +36,13 @@ class Events {
     this.list.push({ seq: ++this.seq, at: new Date().toISOString(), type, session: n.session, tab: n.tab, tabId, ...more });
     if (this.list.length > KEEP) this.list.splice(0, this.list.length - KEEP);
     for (const wake of this.waiters) wake();
+    for (const fn of this.listeners) fn(this.list[this.list.length - 1]);
+  }
+
+  // A prompt just went to this tab: even if it answers before the next look, its finishing is noticed.
+  expect(tabId) {
+    const was = this.last.get(tabId) || { agent: this.procs.inspect(tabId).agent?.kind, looked: 0 };
+    if (was.status !== 'working') this.last.set(tabId, { ...was, status: 'working', screen: false, changed: Date.now() });
   }
 
   start() {

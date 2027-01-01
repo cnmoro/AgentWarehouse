@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 'use strict';
 // Agent Warehouse MCP server: setup, run, tokens.
-const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { parseArgs } = require('util');
 const config = require('../src/config');
 const { Tokens } = require('../src/auth');
+const setup = require('../src/setup');
 const { writeFileAtomic } = require('../../lib/atomic');
 
 const USAGE = `Usage: aw-mcp <command> --data-dir <Agent Warehouse data folder>
@@ -19,8 +19,6 @@ const USAGE = `Usage: aw-mcp <command> --data-dir <Agent Warehouse data folder>
   token list
   token revoke <name>
 `;
-
-const ACCOUNT = 'mcp@agent-warehouse.local';
 
 const fail = (msg) => { console.error(msg); process.exit(1); };
 
@@ -75,25 +73,6 @@ function connection(dataDir) {
   return { url, caFile, teams, port };
 }
 
-// The MCP server's own login on the instance: a separate account, so the user's password is never stored.
-async function serviceAccount(dataDir, owner) {
-  process.env.DATA_DIR = dataDir;
-  const auth = require('../../lib/auth');
-  let users;
-  try {
-    users = JSON.parse(fs.readFileSync(path.join(dataDir, 'users.json'), 'utf8'));
-  } catch (err) {
-    fail(`Cannot read ${path.join(dataDir, 'users.json')}: ${err.message}`);
-  }
-  const people = Object.keys(users).filter((e) => e !== ACCOUNT);
-  const chosen = owner ? auth.normalizeEmail(owner) : people.length === 1 ? people[0] : null;
-  if (!chosen || !users[chosen]) fail(`Whose sessions is this? Pass --owner with one of the logins: ${people.join(', ') || '(none)'}`);
-  const password = crypto.randomBytes(32).toString('base64url');
-  users[ACCOUNT] = { hash: await auth.hashPassword(password) };
-  auth.saveUsers(users);
-  return { owner: chosen, account: { email: ACCOUNT, password } };
-}
-
 function newToken(cfgDir, name, { readOnly, show }) {
   const token = new Tokens(cfgDir).create(name, { readOnly });
   if (show) return { token, shown: token };
@@ -104,7 +83,7 @@ function newToken(cfgDir, name, { readOnly, show }) {
 }
 
 function howToConnect(cfg, made) {
-  const listen = config.resolveListen(cfg.listen);
+  const listen = config.resolveListen(cfg.listen || ['loopback', 'lan', 'tailscale']);
   const secret = made.file ? `$(cat ${made.file})` : made.shown;
   const out = ['', made.file ? `The token is in ${made.file} (readable only by you).` : 'The token is shown once, here.', '',
     'Claude Code, on this computer:',
@@ -123,7 +102,7 @@ async function main() {
     allowPositionals: true,
     options: {
       'data-dir': { type: 'string' }, port: { type: 'string' }, listen: { type: 'string' }, owner: { type: 'string' }, token: { type: 'string' },
-      'read-only': { type: 'boolean' }, show: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+      'default-listen': { type: 'string' }, 'with-parent': { type: 'boolean' }, 'read-only': { type: 'boolean' }, show: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     },
   });
   const [command, sub, name] = positionals;
@@ -135,20 +114,10 @@ async function main() {
 
   if (command === 'setup') {
     const found = connection(dataDir);
-    const port = Number(o.port) || found.port + 2000;
-    if (!(port > 0 && port < 65536)) fail('--port must be a port number.');
-    let old = {};
-    try { old = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8')); } catch { /* the first time */ }
-    const login = await serviceAccount(dataDir, o.owner || old.owner);
-    const cfg = {
-      listen: ['loopback', 'lan', 'tailscale'], tls: true, ...old,
-      url: found.url, caFile: found.caFile, teams: found.teams, ...login, port: o.port ? port : old.port || port,
-    };
-    if (o.listen) cfg.listen = o.listen.split(',').map((a) => a.trim()).filter(Boolean);
-    config.resolveListen(cfg.listen); // refuses what it does not understand
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    writeFileAtomic(path.join(dir, 'config.json'), `${JSON.stringify(cfg, null, 2)}\n`);
-    fs.chmodSync(path.join(dir, 'config.json'), 0o600);
+    const port = o.port ? Number(o.port) : undefined;
+    if (o.port && !(port > 0 && port < 65536)) fail('--port must be a port number.');
+    const listen = o.listen ? o.listen.split(',').map((a) => a.trim()).filter(Boolean) : setup.current(dataDir)?.listen || ['loopback', 'lan', 'tailscale'];
+    const cfg = await setup.prepare(dataDir, found, { owner: o.owner, port, listen });
     console.log(`Set up for ${cfg.url} (sessions of ${cfg.owner}). MCP port ${cfg.port}, on ${config.resolveListen(cfg.listen).join(', ')}.`);
     const tokenName = o.token || 'supervisor';
     const tokens = new Tokens(dir);
@@ -187,10 +156,17 @@ async function main() {
   }
   if (command === 'serve') {
     const { start } = require('../src/server');
+    // Started by the web terminal (the Supervisor button): only this computer, unless set up otherwise, and gone with it.
+    if (!cfg.listen && o['default-listen']) cfg.listen = o['default-listen'].split(',');
     const running = start(cfg);
     const stop = () => { running.close().finally(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };
     process.on('SIGINT', stop);
     process.on('SIGTERM', stop);
+    if (o['with-parent']) {
+      process.stdin.on('end', stop);
+      process.stdin.on('error', stop);
+      process.stdin.resume();
+    }
     process.on('uncaughtException', (err) => console.error('uncaught exception:', err));
     process.on('unhandledRejection', (err) => console.error('unhandled rejection:', err));
     await running.ready;

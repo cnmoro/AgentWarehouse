@@ -863,7 +863,7 @@ body.resizing #main { pointer-events: none; }
 .vnc-target[hidden] { display: none; }
 
 /* ---------- split panes ---------- */
-.files.docked, .vnc.docked, .teams.docked { border: 1px solid var(--line); }
+.files.docked, .vnc.docked, .teams.docked, .supervisor.docked { border: 1px solid var(--line); }
 .splitter { position: absolute; z-index: 16; background: var(--line); touch-action: none; }
 .splitter[data-dir="h"] { cursor: col-resize; }
 .splitter[data-dir="v"] { cursor: row-resize; }

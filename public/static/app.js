@@ -205,6 +205,7 @@ function connect() {
         if (window.Notes) window.Notes.setServer(Array.isArray(msg.features) && msg.features.includes('notes'));
         if (window.UsagePanel) window.UsagePanel.setAvailable(Array.isArray(msg.features) && msg.features.includes('usage'), Array.isArray(msg.features) && msg.features.includes('sysmon'));
         if (typeof Teams !== 'undefined') Teams.setAvailable(state.features.includes('teams'));
+        if (typeof Supervisor !== 'undefined') Supervisor.setAvailable(state.features.includes('supervisor'));
         if (window.Reader) window.Reader.setAgentLog(Array.isArray(msg.features) && msg.features.includes('agent-log'));
         // Older servers keep no separators or colours: their buttons stay hidden.
         $('#add-sep').hidden = !state.features.includes('separators');
@@ -221,6 +222,7 @@ function connect() {
       case 'notes': if (window.Notes) window.Notes.fromServer(msg); break;
       case 'usage': if (window.UsagePanel) window.UsagePanel.update(msg); break;
       case 'teams': if (typeof Teams !== 'undefined') Teams.summary(msg); break;
+      case 'sup': if (typeof Supervisor !== 'undefined') Supervisor.event(msg.ev); break;
       case 'sys': if (window.UsagePanel) window.UsagePanel.updateSys(msg); break;
       case 'agentLog': if (window.Desk && window.Desk.probeReply(msg)) break; if (window.Reader) window.Reader.onAgentLog(msg); break;
       case 'apps': if (window.Desk) window.Desk.apps(msg.apps); break;
@@ -2681,11 +2683,11 @@ function replaceNode(old, next) {
   else if (p.a === old) p.a = next;
   else p.b = next;
 }
-// The panels that can take a pane (one at a time): the file browser, the Desktop, Teams.
-const PANELS = ['files', 'vnc', 'teams'];
-const PANEL_NAMES = { files: 'Files', vnc: 'Desktop', teams: 'Teams' };
+// The panels that can take a pane (one at a time): the file browser, the Desktop, Teams, the Supervisor.
+const PANELS = ['files', 'vnc', 'teams', 'supervisor'];
+const PANEL_NAMES = { files: 'Files', vnc: 'Desktop', teams: 'Teams', supervisor: 'Supervisor' };
 const panelEl = (kind) => (PANELS.includes(kind) ? $(`#${kind}`) : null);
-const panelApi = (kind) => (kind === 'files' ? Files : kind === 'vnc' ? Vnc : Teams);
+const panelApi = (kind) => (kind === 'files' ? Files : kind === 'vnc' ? Vnc : kind === 'teams' ? Teams : Supervisor);
 
 // What is saved: the tabs in their places (a panel is not reopened by a reload).
 function plain(n) {
@@ -3127,7 +3129,7 @@ document.addEventListener('pointermove', (e) => { if (drag && e.buttons === 0) e
 document.addEventListener('pointerdown', () => { if (drag) endDock(); }, true);
 document.addEventListener('keydown', (e) => { if (drag && e.key === 'Escape') endDock(); }, true);
 window.addEventListener('blur', () => { if (drag) endDock(); });
-for (const [sel, kind] of [['.files-btn', 'files'], ['.vnc-btn', 'vnc'], ['.teams-btn', 'teams']]) {
+for (const [sel, kind] of [['.files-btn', 'files'], ['.vnc-btn', 'vnc'], ['.teams-btn', 'teams'], ['.supervisor-btn', 'supervisor']]) {
   for (const b of document.querySelectorAll(sel)) {
     b.draggable = true;
     b.addEventListener('dragstart', (e) => {

@@ -93,6 +93,7 @@
   }
 
   function refocus(dest) {
+    if (dest && dest.custom) { dest.custom.focus(); return; }
     if (dest && dest.tab) { const v = state.views.get(dest.tab); if (v && v.term) v.term.focus(); }
   }
 
@@ -109,7 +110,10 @@
     const ocr = radio('ocr', 'Extract the text (OCR)');
     const ask = radio('ask', 'Ask a multimodal model');
     const save = radio('save', 'Save it as a file on the server (its path, for an agent)');
-    const all = { ocr, ask, save };
+    const custom = dest && dest.custom;
+    const send = custom && custom.attach ? radio('send', custom.attach.label) : null;
+    const all = { ...(send ? { send } : {}), ocr, ask, save };
+    if (send) send.input.disabled = false;
     const md = h('input', { type: 'checkbox', name: 'markdown' });
     const mdText = h('span', { text: 'As Markdown (headings, lists and tables)' });
     const mdRow = h('label', { class: 'ip-choice ip-sub', hidden: true }, md, mdText);
@@ -121,7 +125,7 @@
     const form = h('form', { class: 'tm-form', method: 'dialog' },
       h('h3', { text: 'Pasted image' }),
       h('div', { class: 'ip-preview' }, h('img', { src: url, alt: 'The pasted image' })),
-      h('fieldset', { class: 'tm-fieldset ip-modes' }, h('legend', { text: 'What to do with it' }), ocr.row, mdRow, ask.row, save.row, note),
+      h('fieldset', { class: 'tm-fieldset ip-modes' }, h('legend', { text: 'What to do with it' }), send ? send.row : null, ocr.row, mdRow, ask.row, save.row, note),
       promptBox, err,
       h('div', { class: 'tm-row tm-buttons' }, h('span', { class: 'tm-spacer' }),
         h('button', { class: 'tool-btn', type: 'button', text: 'Cancel', onclick: () => dlg.close() }), run));
@@ -160,7 +164,7 @@
     note.textContent = off.length ? `${off.join('; ')} (see the README).` : '';
     note.hidden = !off.length;
     const last = remember(MODE_KEY);
-    const pick = [all[last], ocr, ask, save].find((r) => r && !r.input.disabled);
+    const pick = [all[custom ? 'send' : last], ocr, ask, save].find((r) => r && !r.input.disabled);
     if (pick) pick.input.checked = true;
     sync();
     if (mode() !== 'ask') run.focus();
@@ -169,6 +173,7 @@
       e.preventDefault();
       const m = mode();
       if (!m) return;
+      if (m === 'send') { dlg.close(); custom.attach.run(); return; }
       remember(MODE_KEY, m);
       err.hidden = true;
       run.disabled = true;
@@ -217,8 +222,8 @@
       apply();
       wrap = h('label', { class: 'ip-choice ip-wrap' }, input, h('span', { text: 'Word wrap' }));
     }
-    const target = dest && dest.notes ? 'Insert in Notes' : 'Paste into terminal';
-    const canSend = !empty && dest && (dest.notes ? !!window.Notes : state.tabs.some((t) => t.id === dest.tab));
+    const target = dest && dest.custom ? dest.custom.label : dest && dest.notes ? 'Insert in Notes' : 'Paste into terminal';
+    const canSend = !empty && dest && (dest.custom ? dest.custom.ready() : dest.notes ? !!window.Notes : state.tabs.some((t) => t.id === dest.tab));
     const form = h('form', { class: 'tm-form', method: 'dialog' },
       h('h3', { text: title }),
       empty ? h('p', { class: 'tm-muted', text: 'No text was found in the image.' }) : box,
@@ -229,7 +234,8 @@
         canSend ? h('button', { class: 'tool-btn', type: 'button', text: target, onclick: () => {
           const v = clean(box.value);
           dlg.close();
-          if (dest.notes) window.Notes.insert(v);
+          if (dest.custom) dest.custom.insert(v);
+          else if (dest.notes) window.Notes.insert(v);
           else {
             // Through xterm when it is loaded: bracketed paste, so a shell or an agent takes it as one paste.
             const view = state.views.get(dest.tab);
@@ -261,4 +267,14 @@
   }
 
   document.addEventListener('paste', onPaste, true);
+
+  // For a screen with its own place for the text (the Supervisor): { label, ready(), insert(text), focus(), attach? }.
+  window.ImagePaste = {
+    available: () => Array.isArray(state.features) && state.features.includes('image-paste'),
+    choose(file, custom) {
+      if (open) return;
+      if (file.size > MAX_BYTES) { toast('That image is larger than 20 MB.'); return; }
+      chooseDialog(file, { custom });
+    },
+  };
 })();

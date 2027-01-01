@@ -194,7 +194,7 @@ body.desk-busy .desk-pan { cursor: grabbing; }
 .dw.rolled .dw-body { display: none; }
 .dw-body > .term { inset: 6px 2px 2px 8px; }
 .dw[data-kind="term"] .dw-body { background: var(--term-bg); }
-.dw-body > .files, .dw-body > .vnc, .dw-body > .teams, .dw-body > .ssh { position: absolute; inset: 0; border: 0; }
+.dw-body > .files, .dw-body > .vnc, .dw-body > .teams, .dw-body > .ssh, .dw-body > .supervisor { position: absolute; inset: 0; border: 0; }
 
 /* Resize grips around the window. */
 .dw-rz { position: absolute; z-index: 20; touch-action: none; }
@@ -344,7 +344,7 @@ body.desk-busy .usage.ontop, body.desk-assisting .usage.ontop { opacity: 0 !impo
 .tb-btn.tb-usage.on { color: var(--accent); background: color-mix(in srgb, var(--hi) 8%, transparent); }
 
 /* The window's own close button is the one that closes a panel. */
-.dw-body > .files [data-act="close"], .dw-body > .teams [data-a="close"], .dw-body > .ssh [data-a="close"], .dw-body > .vnc [data-v="close"] { display: none; }
+.dw-body > .files [data-act="close"], .dw-body > .teams [data-a="close"], .dw-body > .supervisor [data-a="close"], .dw-body > .ssh [data-a="close"], .dw-body > .vnc [data-v="close"] { display: none; }
 
 /* A narrow window: the panels give up their side columns. */
 .dw-body.narrow .files-places, .dw-body.narrow .files-places + .files-resizer { display: none; }

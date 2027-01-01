@@ -189,7 +189,7 @@ function register(tool, ctx) {
     const info = ctx.procs.inspect(found.tab.id, { maxAge: 0 });
     if (info.agent) throw new AwError(`${info.agent.kind} is already running there.`);
     if (info.foreground) throw new AwError(`"${info.foreground.name}" is running there, not a shell prompt.`);
-    return json({ tab: label(found), ...await startAgent(ctx, found.tab.id, { agent, args, prompt }) });
+    return json({ tab: label(found), tabId: found.tab.id, ...await startAgent(ctx, found.tab.id, { agent, args, prompt }) });
   }));
 
   tool('rename', {

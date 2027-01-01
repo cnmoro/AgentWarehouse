@@ -218,7 +218,7 @@ const Theme = (() => {
     ...Object.fromEntries(Object.entries({
       claude: '#e08660', codex: '#7fe0c3', opencode: '#e6e2da', gemini: '#8ab4f8', aider: '#6fd08c', vim: '#6fbf5f', ssh: '#e0b04d',
       python: '#5a9fd4', python2: '#ffd45e', node: '#7cc56a', git: '#f07a5a', docker: '#4fb0f0', top: '#4fce8a', tmux: '#4fce8a',
-      shell: '#5fb3ff', files: '#f2c55c', vnc: '#b58cf0', teams: '#6fc7d9',
+      shell: '#5fb3ff', files: '#f2c55c', vnc: '#b58cf0', teams: '#6fc7d9', supervisor: '#ef8fbe',
     }).map(([k, c]) => [`app-${k}`, [c, (t) => on(t, c, 3)]])),
   };
 

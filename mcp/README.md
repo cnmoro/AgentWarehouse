@@ -52,6 +52,25 @@ start a Node-based client with `NODE_EXTRA_CA_CERTS=/path/to/cert.pem`.
 
 Run the supervisor outside the sessions it manages, or tell it which session is its own.
 
+## The built-in supervisor
+
+The web terminal's Supervisor button (see the main [README](../README.md#supervisor)) is this server running the agent
+itself: it starts the server if none is running, on the loopback only unless `setup` said otherwise, and talks to it
+through `/supervisor/` on the loopback with a key in `<data>/mcp/supervisor.key`.
+
+- `src/supervisor/engine.js`: the queue of turns, waking, context restarts, consolidation.
+- `src/supervisor/drivers.js`: one turn in Claude Code (`claude -p`), Codex (`codex exec`) or OpenCode (`opencode run`
+  against a server of its own, so your background service is left alone), each without its own shell and file tools.
+- `src/supervisor/memory.js`, `prompt.js`: the memory tiers and what the agent is told.
+
+The agent gets this server's tools plus `memory_search`, `memory_context`, `memory_save`, `memory_read`,
+`memory_forget`, `schedule_followup`, `list_followups` and `cancel_followup`. Its token exists only in the server's
+memory. In turns you did not start, the tools that change anything refuse (unless you allow it in the chat's settings).
+
+Codex runs without your `config.toml`, except the model and effort; with a `model_provider` of your own, the file is used
+and its other MCP servers are switched off. OpenCode's private server keeps your providers and has your MCP servers
+disabled.
+
 ## Tools
 
 | | |

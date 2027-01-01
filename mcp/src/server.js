@@ -1,5 +1,6 @@
 'use strict';
 // The MCP server itself: Streamable HTTP on the loopback, LAN and Tailscale addresses, a bearer token on every request.
+const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
 const https = require('https');
@@ -11,12 +12,16 @@ const { toNodeHandler } = require('@modelcontextprotocol/node');
 const tls = require('../../lib/tls');
 const config = require('./config');
 const { Tokens, Throttle } = require('./auth');
-const { AwClient } = require('./aw');
+const { AwClient, AwError } = require('./aw');
 const { Processes } = require('./procs');
 const { Agents } = require('./agents');
 const { Events } = require('./events');
 const { Teams } = require('./teams');
 const screen = require('./screen');
+const supervisorTools = require('./supervisor/tools');
+const supervisorApi = require('./supervisor/api');
+const { Engine } = require('./supervisor/engine');
+const { supervisorKey } = require('./supervisor/key');
 const { version } = require('../package.json');
 
 const MAX_BODY = 6 * 1024 * 1024;
@@ -37,9 +42,12 @@ const MIXED = ['teams_tasks', 'teams_subagents', 'teams_session'];
 // Reading any file would hand a look-only token the secrets that make a full one (the login and tokens in the data folder).
 const FULL_ONLY = ['list_directory', 'read_file', 'git'];
 
+// The built-in supervisor always sees every tool (OpenCode keeps the list it first got); in a turn that only looks, the
+// ones that change things answer that instead.
 function register(server, ctx, who) {
   return (name, { title, description, inputSchema, write = false, destructive = false }, handler) => {
-    if (who.scope !== 'full' && (FULL_ONLY.includes(name) || write && !MIXED.includes(name))) return;
+    const forbidden = who.scope !== 'full' && (FULL_ONLY.includes(name) || write && !MIXED.includes(name));
+    if (forbidden && !who.engine) return;
     server.registerTool(name, {
       title, description, inputSchema,
       annotations: { title, readOnlyHint: !write, destructiveHint: destructive, openWorldHint: false },
@@ -57,7 +65,9 @@ function register(server, ctx, who) {
       };
       let error = null;
       try {
+        if (forbidden) throw new AwError('Not in this turn: you were woken by a notice and can only look. Tell the user, and do it when they answer.');
         const out = await handler(args, extra);
+        if (who.engine) sentByEngine(ctx, name, args, out);
         return { content: [{ type: 'text', text: typeof out === 'string' ? out : JSON.stringify(out) }] };
       } catch (err) {
         error = err.message || String(err);
@@ -68,6 +78,18 @@ function register(server, ctx, who) {
       }
     });
   };
+}
+
+// Work the supervisor gave an agent and did not see finished: it is told when it is.
+function sentByEngine(ctx, name, args, out) {
+  const gave = name === 'send_prompt' || (['create_session', 'add_tab', 'start_agent'].includes(name) && args.prompt);
+  if (!gave) return;
+  let r;
+  try { r = JSON.parse(out); } catch { return; }
+  if (!r.tabId || r.delivery === 'unconfirmed' || /^NOT sent/.test(r.prompt || '')) return;
+  const finished = args.wait === true && !r.note && r.status === 'idle';
+  ctx.engine.delegated(r.tabId, finished);
+  if (!finished) ctx.events.expect(r.tabId);
 }
 
 // Which arguments say what was done, without copying prompts, file contents or passwords into the log.
@@ -112,18 +134,26 @@ function start(cfg, { log = console.log } = {}) {
   const ctx = context(cfg);
   const tokens = new Tokens(cfg.dir);
   const throttle = new Throttle();
-  const addresses = config.resolveListen(cfg.listen || ['loopback', 'lan', 'tailscale']);
+  // The built-in supervisor reaches this server on the loopback.
+  const addresses = [...new Set(['127.0.0.1', ...config.resolveListen(cfg.listen || ['loopback', 'lan', 'tailscale'])])];
   const names = [os.hostname(), ...tailscaleNames(), ...(cfg.allowedHosts || [])];
   const hosts = new Set(['localhost', '::1', ...addresses, ...names].map((h) => h.toLowerCase()));
   // Plain HTTP never leaves this computer; on the network, HTTPS with a certificate of its own.
   const secured = cfg.tls !== false ? addresses.filter((a) => !config.isLoopback(a)) : [];
   const cert = secured.length ? tls.ensure(cfg.dir, [...addresses, ...names]) : null;
 
+  // The built-in supervisor: its own tools, and a token that exists only in this process.
+  const engine = new Engine({ dataDir: cfg.dataDir, port: cfg.port, mcpUrl: `http://127.0.0.1:${cfg.port}/mcp`, token: `awsup_${crypto.randomBytes(32).toString('base64url')}` });
+  ctx.engine = engine;
+  ctx.events.listeners.add((event) => engine.event(event));
+  const api = supervisorApi.handler(engine, supervisorKey(cfg.dir));
+
   const handler = createMcpHandler((request) => {
     const who = request.authInfo.extra;
     const server = new McpServer({ name: 'agent-warehouse', title: 'Agent Warehouse', version }, { instructions: INSTRUCTIONS });
     const tool = register(server, ctx, who);
     for (const m of MODULES) m.register(tool, ctx);
+    if (who.engine) supervisorTools.register(tool, ctx);
     return server;
   }, { maxRequestBodySize: MAX_BODY, onerror: (err) => console.error('mcp:', err.message) });
   const node = toNodeHandler(handler);
@@ -142,9 +172,16 @@ function start(cfg, { log = console.log } = {}) {
     if (!host || !hosts.has(host)) return refuse(res, 421, 'Unknown host name.');
     if (req.headers.origin) return refuse(res, 403, 'Browsers may not call this server.');
     const url = new URL(req.url, 'http://x');
+    if (url.pathname.startsWith('/supervisor/')) {
+      return api(req, res, url).catch((err) => {
+        console.error('supervisor request:', err);
+        if (!res.headersSent) refuse(res, 500, 'Server error');
+      });
+    }
     if (url.pathname !== '/mcp') return refuse(res, 404, 'The MCP endpoint is /mcp.');
     const bearer = /^Bearer (\S+)$/i.exec(req.headers.authorization || '')?.[1];
-    const who = bearer && tokens.check(bearer);
+    const own = bearer && config.isLoopback(ip.replace(/^::ffff:/, '')) && bearer === engine.mcp.token;
+    const who = own ? { name: 'built-in-supervisor', scope: engine.scope(), engine: true } : bearer && tokens.check(bearer);
     if (!who) {
       // A valid token is never shut out, whatever others on the same address tried.
       const wait = throttle.blocked(ip);
@@ -186,8 +223,10 @@ function start(cfg, { log = console.log } = {}) {
   return {
     ctx, addresses, ready: Promise.all(listening),
     certificate: secured.length ? path.join(cfg.dir, 'tls', 'cert.pem') : null,
+    engine,
     async close() {
       closed = true;
+      engine.close();
       ctx.events.stop();
       ctx.aw.close();
       await handler.close();

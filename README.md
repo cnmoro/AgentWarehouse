@@ -561,12 +561,39 @@ Terminals start without the `CLAUDECODE` / `CLAUDE_CODE_*` variables of a Claude
 
 When the server stops, it hangs up every program started in any tab (including jobs left behind by shells that have exited), waits up to 2 seconds, then kills whatever is left. Run as the systemd service, it also stops programs that detached into their own session (`setsid`, daemons, tmux servers), so a stop or restart takes about 2 seconds and nothing keeps running. Started by hand (`npm start`), such detached programs are left alone, as they would be when closing any terminal.
 
+## Supervisor
+
+The **Supervisor** button in the sidebar opens one chat, like a messaging app, with an agent that manages all the others:
+it sees every session, reads what the agents answered, passes them your requests, and writes to you when one finishes or
+is waiting for an answer.
+
+**Set up.** Click the button and choose Claude Code, Codex or OpenCode. A card says whether each is installed and signed
+in; when not, its button types the install or sign-in command in a new terminal (you press Enter). "Use this one" does
+the rest: installs the packages of [`mcp/`](mcp/README.md), gives its server a login of its own, starts it and asks for a
+first hello. It runs on that program's account and plan. Linux only (it reads `/proc`); `SUPERVISOR=0` turns it off.
+
+**In the chat** you have what the terminals have: hold the microphone to dictate, paste or drop images and files (an image
+opens the same dialog as in a terminal, with one more choice: send the picture itself), markdown answers, search, and
+**Stop**. It works as a window in window mode and as a pane in the split view.
+
+**Memory.** One conversation, for good. The program's own context is started again when it grows large, and what it knows
+is carried over in tiers: notes taken on the spot, digests of each stretch, a long-term knowledge file (consolidated in
+the background by Claude Haiku when Claude Code is there, otherwise by the chosen program), and the full history, which
+it searches by words, pattern or meaning (meaning needs Python with `model2vec` and one of its models). You can read and
+correct the knowledge file in the chat. It is all in `<data>/supervisor/`.
+
+**On its own.** It wakes when an agent asks something, when one finishes what it gave them, and when a follow-up it
+scheduled is due. Those turns can only look, unless you allow it to act in the settings. It has no shell or file access of
+its own, only the Agent Warehouse tools, but those are a full control of your sessions: what it reads on a screen is
+untrusted text, which is why acting unasked is off.
+
 ## Supervisor agent (MCP)
 
 [`mcp/`](mcp/README.md) is an MCP server that hands all of this to another agent: you talk to one supervisor, and it
 reads what the agents in your sessions answered, sends them prompts, waits for them, answers their questions, runs
 commands, manages sessions, SSH, files, git and Teams. It listens on the loopback, the local network and Tailscale,
-requires a token on every request, and needs no restart of the web terminal. Setup and the list of tools are in
+requires a token on every request, and needs no restart of the web terminal. This is for an agent of your own, outside
+the chat above (which starts the server by itself, on the loopback only). Setup and the list of tools are in
 [mcp/README.md](mcp/README.md).
 
 ## Limits
@@ -611,7 +638,7 @@ npm run set-user -- --remove someone@example.com     # remove a user
 
 ## Configuration
 
-See `.env.example`: `PORT`, `HOST`, `ALLOWED_HOSTS`, `TRUST_PROXY`, `SESSION_TTL_HOURS`, `SESSION_IDLE_HOURS`, `SCROLLBACK`, `MAX_TERMINALS` (default 200), `HISTORY_LINES`, `HISTORY_MB`, `VNC_PORT`, `VNC_HOST`, `VNC_PASSWORD_FILE`, `VNC_DISPLAY`, `DATA_DIR`, `TEAMS`, `TEAMS_PORT`, `TEAMS_HOME`, `OCR_PYTHON`, `OCR_MODEL`, `OPENROUTER_API_KEY`, `IMAGE_MODEL`, `IMAGE_PROMPT`.
+See `.env.example`: `PORT`, `HOST`, `ALLOWED_HOSTS`, `TRUST_PROXY`, `SESSION_TTL_HOURS`, `SESSION_IDLE_HOURS`, `SCROLLBACK`, `MAX_TERMINALS` (default 200), `HISTORY_LINES`, `HISTORY_MB`, `VNC_PORT`, `VNC_HOST`, `VNC_PASSWORD_FILE`, `VNC_DISPLAY`, `DATA_DIR`, `TEAMS`, `TEAMS_PORT`, `TEAMS_HOME`, `SUPERVISOR`, `OCR_PYTHON`, `OCR_MODEL`, `OPENROUTER_API_KEY`, `IMAGE_MODEL`, `IMAGE_PROMPT`.
 
 ## Layout
 
@@ -627,6 +654,7 @@ lib/ssh.js           saved SSH connections and key conversion
 lib/stt.js           dictation: recordings in, text out, through scripts/stt-worker.py
 lib/image.js         pasted images: OCR through scripts/ocr-worker.py, or a prompt to a model on OpenRouter
 lib/pyworker.js      the Python helper process that the dictation and the OCR share
+lib/supervisor.js    the Supervisor button: sets up and keeps the MCP server that runs it
 lib/tls.js           self-signed certificate for HTTPS=1
 lib/layouts.js       saved layouts of panes (DATA_DIR/layouts.json)
 lib/notes.js         the Notes pad's text, one per login (DATA_DIR/notes.json)

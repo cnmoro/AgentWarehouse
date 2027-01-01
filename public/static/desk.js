@@ -20,9 +20,9 @@ window.Desk = (() => {
   const GAP = 8;       // between windows that align with each other, zoomed out
   const GL_MAX = 12;
   const FAR = 0.6; // below this zoom the text is too small to read: terminals are pictures   // terminals drawn by the GPU at once (browsers lose contexts past ~16)
-  const MIN = { term: [260, 130], files: [420, 260], vnc: [320, 220], teams: [420, 300], ssh: [340, 260] };
-  const SIZE = { term: [0.56, 0.66], files: [0.68, 0.76], vnc: [0.74, 0.8], teams: [0.68, 0.78], ssh: [0.5, 0.68] };
-  const PANEL_NAMES = { files: 'Files', vnc: 'Desktop', teams: 'Teams', ssh: 'SSH' };
+  const MIN = { term: [260, 130], files: [420, 260], vnc: [320, 220], teams: [420, 300], ssh: [340, 260], supervisor: [320, 380] };
+  const SIZE = { term: [0.56, 0.66], files: [0.68, 0.76], vnc: [0.74, 0.8], teams: [0.68, 0.78], ssh: [0.5, 0.68], supervisor: [0.34, 0.86] };
+  const PANEL_NAMES = { files: 'Files', vnc: 'Desktop', teams: 'Teams', ssh: 'SSH', supervisor: 'Supervisor' };
   const PANELS = Object.keys(PANEL_NAMES);
   // Files can have several windows: 'files' is the page's own panel; 'files2' and up are made when asked for.
   const extras = new Map(); // kind -> its explorer
@@ -32,6 +32,7 @@ window.Desk = (() => {
     if (kind === 'files') return typeof Files === 'undefined' ? null : Files; // eslint-disable-line no-undef
     if (kind === 'vnc') return typeof Vnc === 'undefined' ? null : Vnc; // eslint-disable-line no-undef
     if (kind === 'teams') return typeof Teams === 'undefined' ? null : Teams; // eslint-disable-line no-undef
+    if (kind === 'supervisor') return typeof Supervisor === 'undefined' ? null : Supervisor; // eslint-disable-line no-undef
     return typeof Ssh === 'undefined' ? null : Ssh; // eslint-disable-line no-undef
   };
   const panelEl = (kind) => document.getElementById(kind);
@@ -77,6 +78,7 @@ window.Desk = (() => {
     files: ['Files', svg(fill('M2 5.5A1.5 1.5 0 0 1 3.500 4h4l1.6 1.8h7.4A1.5 1.5 0 0 1 18 7.3v7.2a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 14.500z'), 'var(--app-files)')],
     vnc: ['Desktop', svg(line('M2.5 3.5h15v10h-15zM7 17h6M10 14v3', 1.6), 'var(--app-vnc)')],
     teams: ['Teams', svg(line('M7.5 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2.5 17v-1.500c0-2 2-3.500 5-3.500s5 1.500 5 3.500V17M14 9.5a2.3 2.3 0 1 0 0-4.6M14.5 12.3c2 .3 3.500 1.6 3.500 3.4V17', 1.5), 'var(--app-teams)')],
+    supervisor: ['Supervisor', svg(line('M10 3.5c4.100 0 7 2.500 7 5.800s-2.900 5.800-7 5.800c-.7 0-1.400-.1-2-.2L4 17l.9-3.400C3.700 12.500 3 11 3 9.300 3 6 5.900 3.500 10 3.500zM7.200 9.300h.01M10 9.300h.01M12.800 9.300h.01', 1.6), 'var(--app-supervisor)')],
   };
   const ALIAS = { nvim: 'vim', vi: 'vim', htop: 'top', btop: 'top', mosh: 'ssh', python3: 'python', npm: 'node', pnpm: 'node', yarn: 'node' };
   const appKey = (name) => { const k = ALIAS[name] || name; return APPS[k] ? k : null; };
@@ -1669,9 +1671,9 @@ window.Desk = (() => {
   // With Files, Shift or Ctrl (or a middle click) asks for one more window.
   document.addEventListener('click', (e) => {
     if (!S.on || !e.target.closest) return;
-    const b = e.target.closest('.files-btn, .vnc-btn, .teams-btn, .ssh-btn');
+    const b = e.target.closest('.files-btn, .vnc-btn, .teams-btn, .ssh-btn, .supervisor-btn');
     if (!b) return;
-    let kind = ['files', 'vnc', 'teams', 'ssh'].find((k) => b.classList.contains(`${k}-btn`));
+    let kind = ['files', 'vnc', 'teams', 'ssh', 'supervisor'].find((k) => b.classList.contains(`${k}-btn`));
     if (kind === 'files') {
       const front = byTop(S.wins.filter((w) => baseKind(w.kind) === 'files'))[0];
       if (front && (e.shiftKey || e.ctrlKey || e.metaKey)) {

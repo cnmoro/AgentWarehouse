@@ -24,6 +24,7 @@ const { Usage } = require('./lib/usage');
 const { SysMon, slim: slimSys } = require('./lib/sysmon');
 const agents = require('./lib/agents');
 const { Teams } = require('./lib/teams');
+const Supervisor = require('./lib/supervisor');
 
 // Configuration errors exit with 78 (EX_CONFIG); the systemd unit does not
 // restart on that code, since retrying cannot help.
@@ -131,6 +132,26 @@ if (process.env.TEAMS !== '0') {
     teams = null;
   }
 }
+
+// Supervisor: one chat with an agent that manages the others (SUPERVISOR=0 turns it off). It reads /proc: Linux only.
+const supervisor = process.platform !== 'linux' || process.env.SUPERVISOR === '0' ? null : Supervisor.create({
+  dataDir: DATA_DIR,
+  // How its MCP server reaches this one: on the loopback when it listens there.
+  connection() {
+    const loopback = [HOST, ...LISTEN_ALSO].find((a) => a.startsWith('127.') || a === '::1');
+    const anywhere = HOST === '0.0.0.0' || HOST === '::';
+    const address = loopback || (anywhere ? '127.0.0.1' : HOST);
+    return {
+      url: `${SCHEME}://${address.includes(':') ? `[${address}]` : address}:${PORT}`,
+      caFile: USE_HTTPS ? path.resolve(process.env.HTTPS_CERT || path.join(DATA_DIR, 'tls', 'cert.pem')) : undefined,
+      teams: teams ? { url: teams.url, tokenFile: path.join(teams.home, 'admin.token') } : undefined,
+      port: PORT,
+    };
+  },
+  publish(owner, msg) {
+    for (const c of clients) if (c.email === owner) send(c, msg);
+  },
+});
 
 // ---------------------------------------------------------------- helpers
 
@@ -343,6 +364,7 @@ app.use('/api/files', files.router({ sessionFrom, sameOrigin, dataDir: DATA_DIR,
 app.use('/api/ssh', ssh.router({ sessionFrom, sameOrigin, dataDir: DATA_DIR, terminals }));
 app.use('/api/stt', stt.router({ sessionFrom, sameOrigin }));
 app.use('/api/image', image.router({ sessionFrom, sameOrigin }));
+if (supervisor) app.use('/api/supervisor', supervisor.router({ sessionFrom, sameOrigin }));
 if (teams) {
   // The page signs in as the human user (the login cookie); a Bearer token works here too.
   app.use('/teams/api', teams.router((req, res) => {
@@ -622,7 +644,7 @@ function onConnection(ws, session) {
   clients.add(client);
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
-  send(client, { t: 'hello', email: session.email, scrollback: SCROLLBACK, maxTabs: MAX_TABS, features: ['sessions', 'files', 'view', 'vnc', 'vnc-target', 'ssh', 'layouts', 'notes', 'changed-at', 'folders', 'separators', 'colors', 'agent-log', 'sysmon', 'image-paste', 'apps', 'theme', ...(teams ? ['teams'] : []), ...(usageOn ? ['usage'] : []), ...(vnc.isUp() ? ['vnc-local'] : []), ...(vstream.info().ok ? ['vnc-fluid:' + vstream.info().codecs.join('+') + (vstream.info().nvenc ? '+gpu' : '')] : [])] });
+  send(client, { t: 'hello', email: session.email, scrollback: SCROLLBACK, maxTabs: MAX_TABS, features: ['sessions', 'files', 'view', 'vnc', 'vnc-target', 'ssh', 'layouts', 'notes', 'changed-at', 'folders', 'separators', 'colors', 'agent-log', 'sysmon', 'image-paste', 'apps', 'theme', ...(teams ? ['teams'] : []), ...(supervisor ? ['supervisor'] : []), ...(usageOn ? ['usage'] : []), ...(vnc.isUp() ? ['vnc-local'] : []), ...(vstream.info().ok ? ['vnc-fluid:' + vstream.info().codecs.join('+') + (vstream.info().nvenc ? '+gpu' : '')] : [])] });
   syncClient(client);
   if (teams) send(client, { t: 'teams', ...teams.summary() });
   send(client, { t: 'layouts', list: layouts.list() });
@@ -846,6 +868,7 @@ function onFirstListening() {
   started = true;
   terminals.start();
   if (teams) teams.listenLocal();
+  if (supervisor) supervisor.start();
   vnc.watch();
   vstream.probe();
 }
@@ -911,6 +934,7 @@ async function shutdown() {
     for (const x of extraServers) x.close();
     for (const c of clients) c.ws.terminate();
     notes.close();
+    if (supervisor) supervisor.close();
     if (teams) { if (teams.localServer) teams.localServer.close(); teams.close(); }
     await terminals.shutdown();
   } catch (err) {
