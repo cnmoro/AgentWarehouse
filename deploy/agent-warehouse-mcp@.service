@@ -1,0 +1,19 @@
+# The MCP server of an instance (see mcp/README.md), one per data-<port>/ folder. After `setup`:
+#   cp deploy/agent-warehouse-mcp@.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now agent-warehouse-mcp@17652
+# Adjust the paths below if the repository is not here.
+[Unit]
+Description=Agent Warehouse MCP server (instance %i)
+# It is a client of the web terminal; it starts after it but does not go down with it.
+After=web-terminal@%i.service sys-subsystem-net-devices-tailscale0.device
+Wants=sys-subsystem-net-devices-tailscale0.device
+
+[Service]
+WorkingDirectory=/mnt/dados1/claude-manager/mcp
+ExecStart=/usr/bin/node bin/aw-mcp.js serve --data-dir /mnt/dados1/claude-manager/data-%i
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

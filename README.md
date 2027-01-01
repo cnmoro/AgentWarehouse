@@ -561,6 +561,14 @@ Terminals start without the `CLAUDECODE` / `CLAUDE_CODE_*` variables of a Claude
 
 When the server stops, it hangs up every program started in any tab (including jobs left behind by shells that have exited), waits up to 2 seconds, then kills whatever is left. Run as the systemd service, it also stops programs that detached into their own session (`setsid`, daemons, tmux servers), so a stop or restart takes about 2 seconds and nothing keeps running. Started by hand (`npm start`), such detached programs are left alone, as they would be when closing any terminal.
 
+## Supervisor agent (MCP)
+
+[`mcp/`](mcp/README.md) is an MCP server that hands all of this to another agent: you talk to one supervisor, and it
+reads what the agents in your sessions answered, sends them prompts, waits for them, answers their questions, runs
+commands, manages sessions, SSH, files, git and Teams. It listens on the loopback, the local network and Tailscale,
+requires a token on every request, and needs no restart of the web terminal. Setup and the list of tools are in
+[mcp/README.md](mcp/README.md).
+
 ## Limits
 
 The screen you get back after a reload or on a second device matches the live one cell for cell, with these exceptions:
@@ -633,6 +641,7 @@ INSTALL.md          step-by-step installation instructions for an AI agent
 docs/               screenshots and the demo video used in this README
 bin/, scripts/wt-ssh.js   wt-ssh and the askpass helper on every terminal's PATH
 scripts/set-user.js  create, update, or remove logins
+mcp/                 the MCP server for a supervisor agent, a separate service (mcp/README.md)
 public/              login page and the app (plain JS, no build step); static/desk.js is the window mode,
                      static/theme.js the themes and theme-ui.js their picker
 data/                users.json, tabs.json, history/ (git-ignored)

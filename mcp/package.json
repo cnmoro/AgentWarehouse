@@ -1,0 +1,24 @@
+{
+  "name": "agent-warehouse-mcp",
+  "version": "1.0.0",
+  "description": "MCP server for Agent Warehouse: lets a supervisor agent run the sessions, agents, teams and files",
+  "private": true,
+  "license": "MIT",
+  "bin": {
+    "agent-warehouse-mcp": "bin/aw-mcp.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/node": "^2.1.3",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "@xterm/addon-unicode11": "^0.9.0",
+    "@xterm/headless": "^6.0.0",
+    "ws": "^8.23.4",
+    "zod": "^4.6.7"
+  }
+}
