@@ -84,15 +84,23 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: var(--panel); border-right: 1px solid var(--line-4);
   /* Over the middle of the app (whose window mode is a layer of its own), under what floats over the whole page. */
   position: relative; z-index: 15;
-  box-shadow: 1px 0 0 color-mix(in srgb, var(--shade) 55%, transparent), 8px 0 28px color-mix(in srgb, var(--shade) 62%, transparent);
+  box-shadow: 1px 0 0 color-mix(in srgb, var(--shade) 55%, transparent);
 }
 #rail {
   display: none; width: 44px; flex: none; flex-direction: column; align-items: center; gap: 8px;
   padding: 10px 0; background: linear-gradient(90deg, var(--chrome), var(--panel)); border-right: 1px solid var(--line-4);
-  position: relative; z-index: 15; box-shadow: 4px 0 16px color-mix(in srgb, var(--shade) 42%, transparent);
+  position: relative; z-index: 15; box-shadow: 1px 0 0 color-mix(in srgb, var(--shade) 55%, transparent);
 }
 #rail .conn { margin-top: auto; margin-bottom: 4px; }
 #app.collapsed #sidebar { display: none; }
+/* Only over the window mode's canvas does the sidebar stand above what is beside it. In the split view the terminals
+   are on its own level: a shadow over them would put them underneath. */
+@media (min-width: 701px) {
+  #app:has(> #main.deskmode) > #sidebar {
+    box-shadow: 1px 0 0 color-mix(in srgb, var(--shade) 55%, transparent), 8px 0 28px color-mix(in srgb, var(--shade) 62%, transparent);
+  }
+  #app:has(> #main.deskmode) > #rail { box-shadow: 4px 0 16px color-mix(in srgb, var(--shade) 42%, transparent); }
+}
 /* Drag handle on the sidebar's right edge; overlaps the border on both sides. */
 #sidebar-resizer {
   flex: none; width: 9px; margin: 0 -5px 0 -4px; position: relative; z-index: 16;
