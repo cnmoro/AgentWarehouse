@@ -74,7 +74,7 @@
       note('Summaries need an OpenRouter key: set OPENROUTER_API_KEY in the server’s .env and restart it.');
     } else if (!s.enabled) {
       note('A paragraph on each session, kept up to date for you and for agents that manage them through MCP.');
-      note('Each session’s latest text is censored on this computer for personal data and secrets, then sent to a free model of OpenRouter. The censor is not perfect, and the providers of free models may keep what they receive.');
+      note('Each session’s latest text is censored on this computer for personal data and secrets, then sent to a free model of OpenRouter, or to a cheap paid one (charged to the server’s key) while the free ones are at their limit. The censor is not perfect, and the providers of free models may keep what they receive.');
       const row = el('div', 'sum-row');
       row.append(button('Turn on summaries', 'tool-btn primary-btn', () => ask('enable')));
       parts.push(row);

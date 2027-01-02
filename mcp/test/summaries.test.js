@@ -90,3 +90,44 @@ test('a summary is redone only after a change, and not while it is fresh', (t) =
   s.entries.g1 = { at: now - 5 * 60_000, checkedAt: now - 5 * 60_000 };
   assert.ok(!s.due('g1', now));
 });
+
+test('the paid model takes over while the free ones are at their limit, without reasoning', async (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-sum-'));
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const asked = [];
+  let limited = true;
+  t.mock.method(globalThis, 'fetch', async (url, { body }) => {
+    const sent = JSON.parse(body);
+    asked.push(sent);
+    if (sent.model.endsWith(':free') && limited) {
+      return Response.json({ error: { code: 429, message: 'busy', metadata: { provider_name: 'X' } } }, { status: 429 });
+    }
+    return Response.json({ choices: [{ message: { content: 'A paragraph long enough to keep.' } }] });
+  });
+  const s = new Summaries({ terminals: {}, dataDir, conversation: () => null, key: 'k', paid: 'p/paid' });
+  s.gap = 0;
+  s.models = { at: Date.now(), ids: ['a:free', 'b:free'] };
+  assert.strictEqual((await s.ask('x')).model, 'p/paid');
+  assert.deepStrictEqual(asked.map((a) => a.model), ['a:free', 'b:free', 'p/paid']);
+  assert.deepStrictEqual(asked[2].reasoning, { enabled: false });
+  assert.ok(!s.blocked());
+  assert.strictEqual(s.state('g').pausedUntil, null);
+  // While the limit holds the free ones are left alone; after it, they are asked again.
+  asked.length = 0;
+  await s.ask('x');
+  assert.deepStrictEqual(asked.map((a) => a.model), ['p/paid']);
+  s.pausedUntil = Date.now() - 1;
+  limited = false;
+  assert.strictEqual((await s.ask('x')).model, 'a:free');
+});
+
+test('with no paid model the limit is waited out', async (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-sum-'));
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ error: { code: 429, message: 'free-models-per-day' } }, { status: 429 }));
+  const s = new Summaries({ terminals: {}, dataDir, conversation: () => null, key: 'k', paid: '0' });
+  s.gap = 0;
+  s.models = { at: Date.now(), ids: ['a:free'] };
+  await assert.rejects(s.ask('x'), /Rate limit/);
+  assert.ok(s.blocked());
+});

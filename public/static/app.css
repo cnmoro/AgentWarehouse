@@ -144,10 +144,8 @@ body.resizing #main { pointer-events: none; }
 
 .tabs-well { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; background: var(--well); }
 .tabs-well::before, .tabs-well::after { content: ""; position: absolute; left: 0; right: 0; z-index: 2; pointer-events: none; }
-.tabs-well::before {
-  top: 0; height: 12px; border-top: 1px solid color-mix(in srgb, var(--shade) 60%, transparent);
-  background: linear-gradient(color-mix(in srgb, var(--shade) 55%, transparent), transparent);
-}
+/* Only a hairline under the head: a shadow here darkened the first sessions of the list. */
+.tabs-well::before { top: 0; height: 1px; background: color-mix(in srgb, var(--shade) 35%, transparent); }
 .tabs-well::after { bottom: 0; height: 8px; background: linear-gradient(transparent, color-mix(in srgb, var(--shade) 26%, transparent)); }
 #tabs { list-style: none; margin: 0; padding: 8px 8px 12px; flex: 1; min-height: 0; overflow-y: auto; }
 .tab {
