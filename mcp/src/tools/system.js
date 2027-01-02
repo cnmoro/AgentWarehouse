@@ -14,7 +14,7 @@ const trim = (v) => {
 function register(tool, ctx) {
   tool('system_status', {
     title: 'Machine load and plan usage',
-    description: 'CPU, memory, disks, GPU and busiest processes of the computer, and how much of the usage limits of the agent plans (Claude, Codex, OpenCode) is used. Check the limits before giving agents a lot of work.',
+    description: 'CPU, memory, disks, GPU and busiest processes of the computer, and how much of the usage limits of the agent plans (Claude, Codex, OpenCode, Antigravity) is used. Check the limits before giving agents a lot of work.',
     inputSchema: z.object({}),
   }, async () => ctx.aw.use(async () => {
     const next = (type, ms) => ctx.aw.wait((m) => m.t === type, ms).catch(() => null);

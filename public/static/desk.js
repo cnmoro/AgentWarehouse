@@ -64,6 +64,7 @@ window.Desk = (() => {
     claude: ['Claude Code', svg(line('M10 2.2v15.6M2.2 10h15.6M4.6 4.6l10.8 10.8M15.4 4.6 4.6 15.4M7 2.8l6 14.4M17.2 7 2.8 13', 1.5), 'var(--app-claude)')],
     codex: ['Codex', svg(line('M10 1.8 17 5.9v8.2L10 18.2 3 14.1V5.9z', 1.5) + line('M7 7.6 9.4 10 7 12.4M10.8 12.6h2.6', 1.5), 'var(--app-codex)')],
     opencode: ['OpenCode', svg(line('M4.5 2.8h11v14.4h-11z', 1.8) + fill('M7 9h6v5.5H7z'), 'var(--app-opencode)')],
+    agy: ['Antigravity', svg(line('M3 17c1.6-1.2 2.6-7 4-10.500C7.8 4.400 8.7 3 10 3s2.200 1.400 3 3.500c1.4 3.500 2.4 9.300 4 10.500M6.500 12.500c2.2-1.6 4.800-1.6 7 0', 1.7), 'var(--app-agy)')],
     gemini: ['Gemini', svg(fill('M10 1.5c.6 4.8 3.7 7.9 8.5 8.5-4.8.6-7.9 3.7-8.5 8.5-.6-4.8-3.7-7.9-8.5-8.5 4.8-.6 7.9-3.7 8.5-8.5z'), 'var(--app-gemini)')],
     aider: ['Aider', svg(line('M3 16 8 4h1.5l5 12M5.3 11.5h6.8M16.5 8v8', 1.7), 'var(--app-aider)')],
     vim: ['Vim', svg(line('M3 4h4M11 4h6M5 4l4.2 12L16 4', 2), 'var(--app-vim)')],

@@ -51,7 +51,10 @@ const ASKS = /(Do you (want|trust)|Would you like|Allow (this|the|command)|Permi
 const MENU_FOOT = /(enter to (confirm|select|submit)|esc to (cancel|reject))/i;
 const CURSOR_ROW = /^[\s│┃|]*❯\s+\S/;
 const APPROVAL = /(proceed|allow|permission|approve|run the following|make this edit|trust)/i;
-const WORKING = /(esc to interrupt|esc\s+interrupt|esc again to interrupt|ctrl\+c to interrupt)/i;
+// Antigravity's foot line while it works: "esc to cancel" at the left edge, the model's name far to the right.
+const WORKING = /(esc to interrupt|esc\s+interrupt|esc again to interrupt|ctrl\+c to interrupt|^esc to cancel\s{3,}.*·)/i;
+// Antigravity's menus without numbers (trusting a folder) keep a ">" cursor.
+const AGY_MENU_FOOT = /↑\/↓ navigate · enter confirm/i;
 
 // A list of choices with the cursor on one of them, at the bottom of the screen: the program is waiting for an answer.
 // The cursor is required, so that a numbered list in an answer is not taken for a menu.
@@ -79,6 +82,9 @@ function dialog(term) {
     if (opencode >= 0 && tail.slice(opencode).some((l) => /Allow once|Reject/i.test(l))) {
       const own = tail.slice(opencode).map((l) => l.replace(/^\s*┃ ?/, '').split(/\s{12,}/)[0].trim()).filter(Boolean);
       return { kind: 'approval', text: own.join('\n') };
+    }
+    if (tail.slice(-4).some((l) => AGY_MENU_FOOT.test(l))) {
+      for (let i = tail.length - 2; i >= Math.max(0, tail.length - 16); i--) if (/^\s*>\s+\S/.test(tail[i])) return asked(tail, i);
     }
     if (tail.slice(-4).some((l) => MENU_FOOT.test(l))) {
       for (let i = tail.length - 2; i >= Math.max(0, tail.length - 16); i--) if (CURSOR_ROW.test(tail[i])) return asked(tail, i);
@@ -109,9 +115,25 @@ function boxDraft(all) {
   return text.length > 1 && !/^Ask anything/i.test(text) ? text : null;
 }
 
+// Antigravity's input sits between two rules, above a foot line of its own; its empty box shows the mode it is in.
+function agyDraft(all) {
+  const foot = all.length - 1;
+  if (foot < 2 || !/^(\? for shortcuts|esc to cancel)\s{3,}/.test(all[foot])) return undefined;
+  const rule = (l) => /^─{20,}/.test(l);
+  let bottom = foot - 1;
+  while (bottom > 0 && !rule(all[bottom])) bottom--;
+  let top = bottom - 1;
+  while (top >= 0 && !rule(all[top])) top--;
+  if (top < 0 || !/^>/.test(all[top + 1] || '')) return undefined;
+  const typed = all.slice(top + 1, bottom).map((l) => l.replace(/^>?\s*/, '').trim()).filter(Boolean).join(' ');
+  return typed.length > 1 && !/\(shift\+tab to cycle\)$/.test(typed) ? typed : null;
+}
+
 function draft(term) {
   const box = boxDraft(rows(term));
   if (box !== undefined) return box;
+  const agy = agyDraft(rows(term));
+  if (agy !== undefined) return agy;
   const buf = term.buffer.active;
   const end = buf.baseY + rows(term).length;
   for (let i = end - 1; i >= Math.max(buf.baseY, end - 14); i--) {

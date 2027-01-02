@@ -6,6 +6,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const net = require('net');
+const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const { codexConfig, opencodeServers } = require('./harnesses');
@@ -217,4 +218,86 @@ const opencode = {
   },
 };
 
-module.exports = { claude, codex, opencode, stream, secretFile };
+// ------------------------------------------------------------------ Antigravity
+
+// agy has no switch to leave its own tools out, and takes its settings from the home folder. So it runs with a home
+// of the supervisor's own, which holds only: the user's sign-in (a link), the Agent Warehouse MCP server, and a hook
+// asked before every tool (agy-gate.js) that refuses all but that server's tools and reading what the user attached.
+const GATE = path.join(__dirname, 'agy-gate.js');
+const REFUSED = JSON.stringify({ decision: 'deny', reason: 'Only the Agent Warehouse tools are available here.' });
+const quote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+
+const readJson = (file) => {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return {}; }
+};
+
+function agyHome({ env, workspace, mcp, uploads, tools }) {
+  const home = path.join(workspace, 'agy-home');
+  const data = path.join(home, '.gemini', 'antigravity-cli');
+  const config = path.join(home, '.gemini', 'config');
+  fs.mkdirSync(path.join(data, 'cache'), { recursive: true, mode: 0o700 });
+  fs.mkdirSync(config, { recursive: true, mode: 0o700 });
+
+  const own = path.join(env.HOME || os.homedir(), '.gemini', 'antigravity-cli');
+  const link = path.join(data, 'antigravity-oauth-token');
+  fs.rmSync(link, { force: true }); // a renewal may have left a copy in its place
+  if (fs.existsSync(path.join(own, 'antigravity-oauth-token'))) fs.symlinkSync(path.join(own, 'antigravity-oauth-token'), link);
+
+  const theirs = readJson(path.join(own, 'settings.json'));
+  secretFile(path.join(data, 'settings.json'), JSON.stringify({
+    ...(theirs.model ? { model: theirs.model } : {}),
+    ...(theirs.gcp ? { gcp: theirs.gcp } : {}),
+    enableTelemetry: false,
+    // A second bar, should the hook not run.
+    permissions: { allow: mcp ? ['mcp(aw/*)'] : [], deny: ['command(*)', 'write_file(*)', 'read_url(*)', 'execute_url(*)'] },
+  }));
+  secretFile(path.join(data, 'cache', 'onboarding.json'), '{"consumerOnboardingComplete":true,"enterpriseOnboardingComplete":true,"onboardingComplete":true}');
+
+  // Each tool is declared up front: loaded on demand, its parameters would be read from a file, which is refused.
+  secretFile(path.join(config, 'mcp_config.json'), JSON.stringify({
+    mcpServers: mcp ? { aw: { url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` }, tools: Object.fromEntries((tools || []).map((n) => [n, { eager: true }])) } } : {},
+  }));
+
+  // agy ignores a hook that fails, so a failure has to come out as a refusal.
+  const gate = `${quote(process.execPath)} ${quote(GATE)} ${quote(mcp ? 'aw' : '-')} ${quote(uploads || '-')} || printf %s ${quote(REFUSED)}`;
+  secretFile(path.join(config, 'hooks.json'), JSON.stringify({ supervisor: { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: gate, timeout: 20 }] }] } }));
+  return home;
+}
+
+const agy = {
+  async run({ bin, env, workspace, system, prompt, sessionId, model, mcp, uploads, tools, signal, onTool }) {
+    secretFile(path.join(workspace, 'AGENTS.md'), system);
+    const home = agyHome({ env, workspace, mcp, uploads, tools });
+    const args = ['--input-format', 'stream-json', '--output-format', 'stream-json', '--no-server', '--log-file', '/dev/null',
+      ...(uploads ? ['--add-dir', uploads] : []), ...(model ? ['--model', model] : []), ...(sessionId ? ['--conversation', sessionId] : [])];
+    const out = { text: '', sessionId, contextTokens: 0, error: null };
+    const seen = new Set();
+    // Attached images go as the paths in the prompt: agy takes only text on stdin, and looks at a file by reading it.
+    const r = await stream(bin, args, {
+      cwd: workspace, signal, env: { ...env, HOME: home },
+      input: `${JSON.stringify({ event: 'user', message: { content: prompt } })}\n`,
+      onLine: (m) => {
+        if (m.conversation_id) out.sessionId = m.conversation_id;
+        const s = m.step_update;
+        if (s) {
+          if (s.usage && s.step_type === 'agent_response') out.contextTokens = (s.usage.input_tokens || 0) + (s.usage.cache_read_tokens || 0);
+          if (s.step_type === 'tool' && s.tool_info && !seen.has(s.step_index)) {
+            seen.add(s.step_index);
+            const { name, parameters } = s.tool_info;
+            if (name === 'call_mcp_tool') onTool(parameters?.ToolName, parameters?.Arguments);
+            else onTool(String(name).replace(/^mcp_aw_/, ''), parameters);
+          }
+        } else if (m.event === 'result') {
+          if (m.result.conversation_id) out.sessionId = m.result.conversation_id;
+          if (m.result.status === 'SUCCESS') out.text = String(m.result.response || '');
+          else out.error = m.result.error || `the turn ended as ${m.result.status}`;
+        }
+      },
+    });
+    if (!out.text && !out.error && !signal?.aborted) out.error = r.err.split('\n').slice(-4).join('\n') || `agy ended with code ${r.code}`;
+    return out;
+  },
+  close() {},
+};
+
+module.exports = { claude, codex, opencode, agy, agyHome, stream, secretFile };

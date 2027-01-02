@@ -6,11 +6,12 @@ const path = require('path');
 const claude = require('./transcripts/claude');
 const codex = require('./transcripts/codex');
 const opencode = require('./transcripts/opencode');
+const agy = require('./transcripts/antigravity');
 const jsonl = require('./transcripts/jsonl');
 const screen = require('./screen');
 const { AwError } = require('./aw');
 
-const NAMES = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode' };
+const NAMES = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', agy: 'Antigravity' };
 const UUID = /^(ses_[\w-]{6,80}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const REBIND_MS = 15_000;
 const HZ = 100; // clock ticks of /proc start times
@@ -50,7 +51,7 @@ function score(screenText, turns) {
   return hits;
 }
 
-const reader = { claude, codex, opencode };
+const reader = { claude, codex, opencode, agy };
 
 class Agents {
   constructor({ procs, aw }) {
@@ -71,6 +72,7 @@ class Agents {
     const env = a.env || {};
     const home = env.HOME || os.homedir();
     if (a.kind === 'claude') return this.resolveClaude(a, env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'));
+    if (a.kind === 'agy') return this.resolveAgy(a, agy.dataDir(home));
 
     const known = this.bound.get(this.key(a));
     if (known && (quiet || known.confidence === 'exact' || Date.now() - known.at < REBIND_MS) && fs.existsSync(known.ref.file)) return known;
@@ -104,6 +106,12 @@ class Agents {
       if (file) return { ref: { file }, sessionId: path.basename(file, '.jsonl'), confidence: 'likely', title: '' };
     } catch { /* none */ }
     return { ref: null, sessionId: null, confidence: null, title: '' };
+  }
+
+  // Looked up every time: the program says which it has open, and that changes within a run (/clear, /resume).
+  resolveAgy(a, data) {
+    const c = agy.find({ openFiles: this.procs.openFiles(a.pid, agy.DB), cwd: a.cwd, since: startedAt(a.started) - 5, data });
+    return c ? { ref: { file: c.file }, sessionId: c.id, confidence: c.confidence, title: c.title } : { ref: null, sessionId: null, confidence: null, title: '' };
   }
 
   // Among the conversations that could be it, the one whose text is on the screen; failing that, the one its folder and
@@ -187,7 +195,7 @@ class Agents {
       if (found?.status === 'waiting') status = /permission|approv/i.test(found.waitingFor) ? 'needs_approval' : 'needs_input';
       else status = found?.status === 'busy' ? 'working' : found?.status ? 'idle' : 'unknown';
     } else if (found?.ref) {
-      const w = a.kind === 'codex' ? codex.working(found.ref.file) : opencode.working(found.ref);
+      const w = a.kind === 'opencode' ? opencode.working(found.ref) : reader[a.kind].working(found.ref.file);
       status = w === null ? 'unknown' : w ? 'working' : 'idle';
     }
     const out = { agent: a.kind, status, confidence: found?.confidence || null, sessionId: found?.sessionId || null, title: found?.title || '' };

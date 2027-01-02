@@ -59,8 +59,9 @@ itself: it starts the server if none is running, on the loopback only unless `se
 through `/supervisor/` on the loopback with a key in `<data>/mcp/supervisor.key`.
 
 - `src/supervisor/engine.js`: the queue of turns, waking, context restarts, consolidation.
-- `src/supervisor/drivers.js`: one turn in Claude Code (`claude -p`), Codex (`codex exec`) or OpenCode (`opencode run`
-  against a server of its own, so your background service is left alone), each without its own shell and file tools.
+- `src/supervisor/drivers.js`: one turn in Claude Code (`claude -p`), Codex (`codex exec`), OpenCode (`opencode run`
+  against a server of its own, so your background service is left alone) or Antigravity (`agy` with `stream-json`),
+  each without its own shell and file tools.
 - `src/supervisor/memory.js`, `prompt.js`: the memory tiers and what the agent is told.
 
 The agent gets this server's tools plus `memory_search`, `memory_context`, `memory_save`, `memory_read`,
@@ -69,7 +70,9 @@ memory. In turns you did not start, the tools that change anything refuse (unles
 
 Codex runs without your `config.toml`, except the model and effort; with a `model_provider` of your own, the file is used
 and its other MCP servers are switched off. OpenCode's private server keeps your providers and has your MCP servers
-disabled.
+disabled. Antigravity has no switch to leave its own tools out, so it runs with a home folder of the supervisor's own
+(your sign-in linked into it, none of your rules, skills or MCP servers) and a hook, `agy-gate.js`, that refuses every
+tool but these and reading the files you attached in the chat.
 
 ## Tools
 
@@ -94,6 +97,7 @@ The text comes from each agent's own records, not from the terminal, so it is co
 | Claude Code | `~/.claude/projects/*/<id>.jsonl` | `~/.claude/sessions/<pid>.json` (exact) | the same file: busy, waiting, idle |
 | Codex | `~/.codex/sessions/**/rollout-*.jsonl` | id in the command, else the text on screen, else folder and start time | task events |
 | OpenCode | `~/.local/share/opencode/opencode.db` | id in the command, else the text on screen, else folder and start time | last message |
+| Antigravity | `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/` | the conversation database the program holds open (exact), else the folder in `history.jsonl` | last step, and the screen |
 
 When a conversation could only be matched by folder and time, the tools say so. That happens with two Codex or OpenCode
 terminals in one folder that show none of their text.
@@ -102,8 +106,8 @@ terminals in one folder that show none of their text.
 otherwise. It refuses when the agent is asking something, when there is unsent text in its input (probably yours), and
 when the program is not ready to read keys, so that a prompt is never run by a shell as a command.
 
-These formats belong to the three programs and may change with their versions. `npm test` covers the readers; tested
-with Claude Code 2.1.358, Codex 0.180 and OpenCode 2.1.4.
+These formats belong to the four programs and may change with their versions. `npm test` covers the readers; tested
+with Claude Code 2.1.358, Codex 0.180, OpenCode 2.1.4 and Antigravity 1.6.7.
 
 ## Security
 

@@ -163,7 +163,7 @@ const Supervisor = (() => {
     if (stick) toBottom();
   }
 
-  const harnessName = (id) => S.status?.harnesses?.[id]?.name || { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode' }[id] || id;
+  const harnessName = (id) => S.status?.harnesses?.[id]?.name || { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', agy: 'Antigravity' }[id] || id;
 
   async function loadMessages() {
     const r = await api('/messages?limit=60');

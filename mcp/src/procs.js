@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
-const AGENTS = ['claude', 'codex', 'opencode'];
+const AGENTS = ['claude', 'codex', 'opencode', 'agy'];
 
 function stat(pid) {
   try {

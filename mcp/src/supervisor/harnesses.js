@@ -1,5 +1,5 @@
 'use strict';
-// The three programs that can be the supervisor: where they are, and whether they are signed in. No dependencies, so
+// The programs that can be the supervisor: where they are, and whether they are signed in. No dependencies, so
 // the web terminal can ask before the MCP server's packages are installed.
 const fs = require('fs');
 const os = require('os');
@@ -24,6 +24,12 @@ const HARNESSES = {
     install: 'curl -fsSL https://opencode.ai/install | bash',
     login: 'opencode auth login',
     models: [],
+  },
+  agy: {
+    name: 'Antigravity',
+    install: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
+    login: 'agy login',
+    models: ['gemini-4-carbon-medium', 'gemini-4-hydrogen-low', 'gemini-4-neon-medium', 'claude-sonnet-5-5-medium'],
   },
 };
 
@@ -88,6 +94,7 @@ async function signedIn(id, bin, env) {
     try { return JSON.parse(r.stdout).loggedIn === true; } catch { return r.ok; }
   }
   if (id === 'codex') return (codexConfig(env).provider || 'openai') !== 'openai' || (await sh(bin, ['login', 'status'], { env })).ok;
+  if (id === 'agy') return (await sh(bin, ['--no-server', '--log-file', '/dev/null', 'login', '--status'], { env })).ok;
   return true; // OpenCode comes with models that need no account
 }
 

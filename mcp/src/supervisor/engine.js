@@ -1,5 +1,5 @@
 'use strict';
-// The supervisor: one conversation with the user, carried by turns of Claude Code, Codex or OpenCode. It queues what the
+// The supervisor: one conversation with the user, carried by turns of Claude Code, Codex, OpenCode or Antigravity. It queues what the
 // user writes, wakes on what happens to the agents, starts its program's conversation afresh when it grows large (the
 // memory carries over), and has the memory consolidated in the background.
 const crypto = require('crypto');
@@ -360,6 +360,8 @@ class Engine {
         sessionId: resume?.id,
         model: s.model,
         mcp: this.mcp,
+        uploads: this.uploads,
+        tools: this.toolNames?.(),
         signal: abort.signal,
         onTool: (tool, args) => {
           const label = activity(tool, args?.target ? { ...args, target: this.nameOf(args.target) } : args);

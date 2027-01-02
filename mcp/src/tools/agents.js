@@ -4,6 +4,7 @@ const jsonl = require('../transcripts/jsonl');
 const claude = require('../transcripts/claude');
 const codex = require('../transcripts/codex');
 const opencode = require('../transcripts/opencode');
+const agy = require('../transcripts/antigravity');
 const { z, TARGET, json, line, cut, sessions, findTab, onTab, label, conversation, agentName, AwError } = require('./common');
 
 // The newest turn of an agent, for the answer of a wait.
@@ -168,6 +169,10 @@ function register(tool, ctx) {
             const p = claude.prompt(d);
             if (p && !p.interrupted) take(d.timestamp, 'prompt', p.text);
             else if (d.type === 'assistant' && !d.isSidechain) for (const b of d.message?.content || []) if (b.type === 'text') take(d.timestamp, 'agent', b.text);
+          } else if (info.agent.kind === 'agy') {
+            const out = [];
+            agy.message(d, out);
+            for (const m of out) take(m.at, m.role === 'user' ? 'prompt' : 'agent', m.text);
           } else {
             const p = codex.prompt(d);
             if (p !== null) take(d.timestamp, 'prompt', p);

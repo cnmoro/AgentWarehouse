@@ -1374,6 +1374,7 @@ body.resizing #main { pointer-events: none; }
 .usage-plan { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .usage-row { display: grid; grid-template-columns: 78px 1fr 34px 52px; align-items: center; gap: 6px; height: 18px; }
 .usage-label { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usage-group { color: var(--muted); font-size: 10px; line-height: 16px; opacity: .8; }
 .usage-bar { height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--line) 90%, transparent); overflow: hidden; }
 .usage-fill { display: block; height: 100%; border-radius: 3px; background: var(--ok); }
 .usage-row.warn .usage-fill { background: var(--warn); }

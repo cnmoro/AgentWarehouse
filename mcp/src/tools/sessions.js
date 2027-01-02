@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const { z, TARGET, json, line, ago, sessions, pick, findSession, findTab, onTab, label, AwError } = require('./common');
 const { sleep } = require('../agents');
 
-const AGENT = z.enum(['claude', 'codex', 'opencode']);
+const AGENT = z.enum(['claude', 'codex', 'opencode', 'agy']);
 const COLORS = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink', 'gray', 'none'];
 
 const newId = () => crypto.randomBytes(8).toString('hex');
@@ -83,7 +83,7 @@ async function startAgent(ctx, tabId, { agent, args, command, prompt }) {
 function register(tool, ctx) {
   tool('overview', {
     title: 'Overview of every session',
-    description: 'Every session in Agent Warehouse, in sidebar order: folder, tabs, which agent runs in each (claude, codex, opencode) and its status (working, idle, needs_approval, needs_input, shell, running_command, exited), with the start of its last prompt and answer. Start here.',
+    description: 'Every session in Agent Warehouse, in sidebar order: folder, tabs, which agent runs in each (claude, codex, opencode, agy) and its status (working, idle, needs_approval, needs_input, shell, running_command, exited), with the start of its last prompt and answer. Start here.',
     inputSchema: z.object({
       folder: z.string().optional().describe('Only the sessions of this folder'),
       status: z.array(z.string()).optional().describe('Only tabs with one of these statuses'),
@@ -183,7 +183,7 @@ function register(tool, ctx) {
   tool('start_agent', {
     write: true,
     title: 'Start an agent in a shell tab',
-    description: 'Starts claude, codex or opencode in a tab that is at a shell prompt, and waits until it is ready. Use args to continue an earlier conversation (claude: "--continue" or "--resume <id>"; codex: "resume --last"; opencode: "--continue").',
+    description: 'Starts claude, codex, opencode or agy (Google Antigravity) in a tab that is at a shell prompt, and waits until it is ready. Use args to continue an earlier conversation (claude: "--continue" or "--resume <id>"; codex: "resume --last"; opencode: "--continue"; agy: "--continue" or "--conversation <id>").',
     inputSchema: z.object({ target: TARGET, agent: AGENT, args: z.string().max(500).optional(), prompt: z.string().max(100_000).optional() }),
   }, async ({ target, agent, args, prompt }) => onTab(ctx, target, async (found) => {
     const info = ctx.procs.inspect(found.tab.id, { maxAge: 0 });

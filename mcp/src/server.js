@@ -27,7 +27,7 @@ const { version } = require('../package.json');
 const MAX_BODY = 6 * 1024 * 1024;
 const MODULES = ['sessions', 'agents', 'terminal', 'teams', 'files', 'system'].map((m) => require(`./tools/${m}`));
 
-const INSTRUCTIONS = `Agent Warehouse is the user's computer full of terminal sessions, many running coding agents (Claude Code, Codex, OpenCode) at work on different projects. You manage them for the user.
+const INSTRUCTIONS = `Agent Warehouse is the user's computer full of terminal sessions, many running coding agents (Claude Code, Codex, OpenCode, Antigravity) at work on different projects. You manage them for the user.
 - overview shows every session and what each agent is doing. get_updates tells what happened since you last asked.
 - read_conversation gives what an agent was told and answered. Prefer it to read_screen for agents.
 - send_prompt talks to an agent; with wait=true it returns the answer. wait_for_agents waits for several.
@@ -145,6 +145,14 @@ function start(cfg, { log = console.log } = {}) {
   // The built-in supervisor: its own tools, and a token that exists only in this process.
   const engine = new Engine({ dataDir: cfg.dataDir, port: cfg.port, mcpUrl: `http://127.0.0.1:${cfg.port}/mcp`, token: `awsup_${crypto.randomBytes(32).toString('base64url')}` });
   ctx.engine = engine;
+  // Every tool it may call, for a program that has to be told them up front (Antigravity).
+  engine.toolNames = () => {
+    const names = [];
+    const collect = (name) => names.push(name);
+    for (const m of MODULES) m.register(collect, ctx);
+    supervisorTools.register(collect, ctx);
+    return names;
+  };
   ctx.events.listeners.add((event) => engine.event(event));
   const api = supervisorApi.handler(engine, supervisorKey(cfg.dir));
 

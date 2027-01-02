@@ -2,7 +2,8 @@
 // Usage panel, a small see-through panel that floats over the terminals with two sections:
 //  - Machine: CPU (and time spent waiting on disks), memory, GPU, disks, network and the busiest processes of the
 //    machine that hosts the web terminal (lib/sysmon.js samples them every 2 s while a page is open);
-//  - Plans: the plan limits of Claude Code, Codex and OpenCode on this machine (lib/usage.js, every minute).
+//  - Plans: the plan limits of Claude Code, Codex, OpenCode and Antigravity on this machine (lib/usage.js, every
+//    minute; Antigravity every five).
 // Drag it by its title; a section's title folds it; "–" shrinks the panel to a pill (CPU, memory and the highest use
 // of each tool), and a click on the pill opens it again. Where it is, what is folded and whether it is shrunk are
 // remembered per browser.
@@ -10,7 +11,7 @@
   const KEY_POS = 'wt.usage.pos';
   const KEY_MODE = 'wt.usage.mode';
   const KEY_FOLDED = 'wt.usage.folded';
-  const SHORT = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode' };
+  const SHORT = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', agy: 'Antigravity' };
 
   let el = null;
   let data = null;   // plans
@@ -202,9 +203,12 @@
       head.append(text('span', 'usage-prov-name', p.name));
       if (p.plan) head.append(text('span', 'usage-plan', p.plan));
       sec.append(head);
+      let group = null;
       for (const m of p.meters) {
+        // A tool with limits per family of models names the family above its rows.
+        if (m.group && m.group !== group) sec.append(text('div', 'usage-group', (group = m.group)));
         const row = text('div', `usage-row ${level(m)}`);
-        row.title = `${p.name} · ${m.label}: ${m.percent ?? '?'}% used${m.resetsAt ? `\nResets ${new Date(m.resetsAt).toLocaleString()}` : ''}`;
+        row.title = `${p.name}${m.group ? ` · ${m.group}` : ''} · ${m.label}: ${m.percent ?? '?'}% used${m.resetsAt ? `\nResets ${new Date(m.resetsAt).toLocaleString()}` : ''}`;
         const bar = text('span', 'usage-bar');
         const fill = text('span', 'usage-fill');
         fill.style.width = `${m.percent ?? 0}%`;
@@ -243,7 +247,7 @@
       const top = p.meters.reduce((a, m) => (a && a.percent >= (m.percent ?? -1) ? a : m), null);
       const item = text('span', `usage-pill-item ${top ? level(top) : 'none'}`);
       item.append(text('span', 'usage-pill-name', SHORT[p.id] || p.name), text('span', 'usage-pill-pct', top && top.percent != null ? `${Math.round(top.percent)}%` : '—'));
-      item.title = top ? `${p.name}: ${top.label} ${Math.round(top.percent)}% used` : `${p.name}: ${p.note || 'no data'}`;
+      item.title = top ? `${p.name}: ${top.group ? `${top.group} ` : ''}${top.label} ${Math.round(top.percent)}% used` : `${p.name}: ${p.note || 'no data'}`;
       body.append(item);
     }
   }

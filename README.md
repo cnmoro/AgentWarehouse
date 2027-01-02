@@ -443,11 +443,13 @@ The key stays on the server: the page only learns whether there is one. Images a
 
 ### Usage panel
 
-When Claude Code, Codex or OpenCode is signed in for the user the server runs as, a small see-through panel floats
+When Claude Code, Codex, OpenCode or Antigravity is signed in for the user the server runs as, a small see-through panel floats
 over the terminals with the limits of each plan: the 5-hour and weekly limits of Claude (and the weekly limit of a
 single model, when the plan has one), the windows of the ChatGPT plan Codex uses, and the 5-hour, weekly and monthly
-meters of OpenCode Go. Each line shows how much is used and when it resets. The server asks every minute while a
-page is open and pushes the figures to every page, so it keeps itself up to date.
+meters of OpenCode Go, and the 5-hour and weekly limits of Antigravity for each family of models (Gemini; Claude and
+GPT). Each line shows how much is used and when it resets. The server asks every minute while a page is open (every
+five for Antigravity, which is asked by running `agy usage`) and pushes the figures to every page, so it keeps itself
+up to date.
 
 Above the plans, the panel shows the machine the server runs on, sampled every 2 seconds while a page is open:
 
@@ -466,7 +468,8 @@ the pill opens it again. Where it sits, what is folded and whether it is shrunk 
 The figures come from the same places the tools' own usage screens read, with the sign-in each tool keeps in the
 home folder (`~/.claude/.credentials.json`, `~/.codex/auth.json`, OpenCode's sign-in in
 `~/.local/share/opencode/opencode.db` or a Go API key in its `auth.json`). Nothing is renewed or written: when a
-sign-in has expired the panel says so, and it comes back the next time that tool runs.
+sign-in has expired the panel says so, and it comes back the next time that tool runs. Antigravity is the exception:
+`agy` itself answers, and renews its own sign-in when it needs to.
 
 ### Reader
 
@@ -478,8 +481,9 @@ while selecting on a phone; double and triple click and Shift+click on a desktop
   program). Lines the terminal wrapped are joined, so the text reflows to the width of the page. The agent drawing
   meanwhile does not move it; ⟳ takes a new one. **Clean** (on by default) leaves out the agents' borders, markers
   and margins. **Copy all**, A− and A+ for the text size; older lines are in the full history (Ctrl+Shift+H).
-- **Agent** appears when Claude Code, Codex or OpenCode runs in the terminal: its messages, read from the files the
-  agent keeps (Claude's transcript, Codex's session files, OpenCode's database), so each answer comes whole, without
+- **Agent** appears when Claude Code, Codex, OpenCode or Antigravity (`agy`) runs in the terminal: its messages, read
+  from the files the agent keeps (Claude's and Antigravity's transcripts, Codex's session files, OpenCode's database),
+  so each answer comes whole, without
   the terminal's wrapping or borders, however long it is. Each message has **Copy** and **→ Notes**; **Copy last
   answer** is at the top. It opens on this tab when an agent is running, with the latest 100 messages;
   **Load older messages** at the top goes further back, a page at a time, to the start of the conversation. Text can
@@ -567,7 +571,7 @@ The **Supervisor** button in the sidebar opens one chat, like a messaging app, w
 it sees every session, reads what the agents answered, passes them your requests, and writes to you when one finishes or
 is waiting for an answer.
 
-**Set up.** Click the button and choose Claude Code, Codex or OpenCode. A card says whether each is installed and signed
+**Set up.** Click the button and choose Claude Code, Codex, OpenCode or Antigravity (Google's `agy`). A card says whether each is installed and signed
 in; when not, its button types the install or sign-in command in a new terminal (you press Enter). "Use this one" does
 the rest: installs the packages of [`mcp/`](mcp/README.md), gives its server a login of its own, starts it and asks for a
 first hello. It runs on that program's account and plan. Linux only (it reads `/proc`); `SUPERVISOR=0` turns it off.
@@ -658,7 +662,7 @@ lib/supervisor.js    the Supervisor button: sets up and keeps the MCP server tha
 lib/tls.js           self-signed certificate for HTTPS=1
 lib/layouts.js       saved layouts of panes (DATA_DIR/layouts.json)
 lib/notes.js         the Notes pad's text, one per login (DATA_DIR/notes.json)
-lib/usage.js         plan usage of Claude Code, Codex and OpenCode, polled and pushed to the pages
+lib/usage.js         plan usage of Claude Code, Codex, OpenCode and Antigravity, polled and pushed to the pages
 lib/sysmon.js        CPU, memory, disks, network, GPU and busiest processes of the machine, sampled for the pages
 lib/agents.js        the conversation of the agent running in a terminal, from the agent's own files
 lib/teams/           Teams: rooms, messages, tasks and subagents (SQLite), the page's API and the agents' port
