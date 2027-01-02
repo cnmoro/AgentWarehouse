@@ -441,6 +441,14 @@ OPENROUTER_API_KEY=sk-or-...
 
 The key stays on the server: the page only learns whether there is one. Images are at most 20 MB (on a machine where `/tmp` is in memory, saved images take memory until they are removed). At most two requests to the model run at once, 20 a minute per login, and an answer is at most 8,192 tokens; at most three images wait for OCR. Control characters (escape sequences, for instance) are removed from the text before it is shown, so an answer cannot run anything when it is pasted. A choice that the server cannot do is shown greyed out, with the reason.
 
+### Session summaries
+
+With many sessions, their names say little. Right-click one in the sidebar and choose **View summary**: a paragraph in English on what it is about, what happened last and whether it waits for something. The [MCP server](#supervisor-agent-mcp) gives the same paragraph to an agent in its `overview`.
+
+It is off until you turn it on in that window, because it sends text out of the machine, and it needs `OPENROUTER_API_KEY` (see [Pasted images](#pasted-images)). For each session the server takes the latest messages of its agent (Claude Code, Codex, OpenCode or Antigravity), or else the last lines of its screen, censors personal data and secrets on this machine with [tinyzpii](https://github.com/cnmoro/tinyzpii) (organisations, places, dates and ages are kept), and asks a free model of OpenRouter. The censor is not perfect, and providers of free models may keep what they receive. Tick **Never send this session** to leave one out.
+
+A session is read again only when its screen changed and summarised again only when what was read differs, at most every 15 minutes (45 while it never stops changing) unless you press **Update now**. When the free models' limit is reached, it waits and tries later. The censor is installed into `<data dir>/summaries/venv` (about 100 MB, needs `python3` with `venv`) the first time. `SUMMARY_MODEL` names a model to try first, and `SUMMARIES=0` removes the feature.
+
 ### Usage panel
 
 When Claude Code, Codex, OpenCode or Antigravity is signed in for the user the server runs as, a small see-through panel floats

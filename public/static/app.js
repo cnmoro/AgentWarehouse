@@ -221,6 +221,7 @@ function connect() {
       case 'error': toast(msg.msg); break;
       case 'notes': if (window.Notes) window.Notes.fromServer(msg); break;
       case 'usage': if (window.UsagePanel) window.UsagePanel.update(msg); break;
+      case 'summary': if (window.SessionSummary) window.SessionSummary.onMessage(msg); break;
       case 'teams': if (typeof Teams !== 'undefined') Teams.summary(msg); break;
       case 'sup': if (typeof Supervisor !== 'undefined') Supervisor.event(msg.ev); break;
       case 'sys': if (window.UsagePanel) window.UsagePanel.updateSys(msg); break;

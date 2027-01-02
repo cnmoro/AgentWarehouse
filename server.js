@@ -23,6 +23,7 @@ const { Notes } = require('./lib/notes');
 const { Usage } = require('./lib/usage');
 const { SysMon, slim: slimSys } = require('./lib/sysmon');
 const agents = require('./lib/agents');
+const { Summaries } = require('./lib/summaries');
 const { Teams } = require('./lib/teams');
 const Supervisor = require('./lib/supervisor');
 
@@ -412,6 +413,13 @@ const notes = new Notes(DATA_DIR);
 // Plan usage of Claude Code, Codex and OpenCode on this machine, polled while a page is connected.
 const usage = new Usage((data) => { const text = JSON.stringify({ t: 'usage', ...data }); for (const c of clients) send(c, text); });
 const usageOn = usage.available();
+// A paragraph on each session, made by a free model of OpenRouter once turned on (SUMMARIES=0 leaves it out).
+const summaries = process.env.SUMMARIES === '0' ? null : new Summaries({
+  terminals,
+  dataDir: DATA_DIR,
+  conversation: agents.conversation,
+  onUpdate: (id) => { const text = JSON.stringify({ t: 'summary', ...summaries.state(id) }); for (const c of clients) send(c, text); },
+});
 // CPU, memory, disks, network, GPU and busiest processes of this machine, sampled while a page is connected.
 // Each page says what it shows of it ('sysWant'): 'full' (the machine panel open), 'slim' (its pill, or folded),
 // 'none' (in the background). Pages that never say get everything, as before.
@@ -644,7 +652,7 @@ function onConnection(ws, session) {
   clients.add(client);
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
-  send(client, { t: 'hello', email: session.email, scrollback: SCROLLBACK, maxTabs: MAX_TABS, features: ['sessions', 'files', 'view', 'vnc', 'vnc-target', 'ssh', 'layouts', 'notes', 'changed-at', 'folders', 'separators', 'colors', 'agent-log', 'sysmon', 'image-paste', 'apps', 'theme', ...(teams ? ['teams'] : []), ...(supervisor ? ['supervisor'] : []), ...(usageOn ? ['usage'] : []), ...(vnc.isUp() ? ['vnc-local'] : []), ...(vstream.info().ok ? ['vnc-fluid:' + vstream.info().codecs.join('+') + (vstream.info().nvenc ? '+gpu' : '')] : [])] });
+  send(client, { t: 'hello', email: session.email, scrollback: SCROLLBACK, maxTabs: MAX_TABS, features: ['sessions', 'files', 'view', 'vnc', 'vnc-target', 'ssh', 'layouts', 'notes', 'changed-at', 'folders', 'separators', 'colors', 'agent-log', 'sysmon', 'image-paste', 'apps', 'theme', ...(summaries ? ['summaries'] : []), ...(teams ? ['teams'] : []), ...(supervisor ? ['supervisor'] : []), ...(usageOn ? ['usage'] : []), ...(vnc.isUp() ? ['vnc-local'] : []), ...(vstream.info().ok ? ['vnc-fluid:' + vstream.info().codecs.join('+') + (vstream.info().nvenc ? '+gpu' : '')] : [])] });
   syncClient(client);
   if (teams) send(client, { t: 'teams', ...teams.summary() });
   send(client, { t: 'layouts', list: layouts.list() });
@@ -762,6 +770,19 @@ function handleMessage(client, raw) {
           Array.isArray(msg.order) ? msg.order.filter((x) => typeof x === 'string') : null);
       }
       break;
+    case 'summary': {
+      // What a session is doing, in a paragraph: asked from the sidebar, where it is also turned on and off.
+      if (!summaries || typeof msg.id !== 'string' || !terminals.listGroups().some((g) => g.id === msg.id)) break;
+      if (msg.action === 'enable' || msg.action === 'disable') summaries.enable(msg.action === 'enable');
+      else if (msg.action === 'skip' || msg.action === 'unskip') summaries.skip(msg.id, msg.action === 'skip');
+      const s = summaries.state(msg.id);
+      // Made on asking when there is none yet, or when asked to redo it.
+      if (s.available && s.enabled && !s.skipped && (msg.action === 'refresh' || msg.action !== 'watch' && !s.text)) {
+        summaries.summarize(msg.id, { force: msg.action === 'refresh' });
+      }
+      send(client, { t: 'summary', ...summaries.state(msg.id) });
+      break;
+    }
     case 'agentLog': {
       // The conversation of the agent running in this terminal, from its own files (the reader's Agent view).
       const conv = tab && tab.alive && tab.pty ? agents.conversation(tab.pty.pid, { before: num(msg.before) || 0, limit: num(msg.limit) || undefined }) : null;
@@ -869,6 +890,7 @@ function onFirstListening() {
   terminals.start();
   if (teams) teams.listenLocal();
   if (supervisor) supervisor.start();
+  if (summaries) summaries.start();
   vnc.watch();
   vstream.probe();
 }
@@ -935,6 +957,7 @@ async function shutdown() {
     for (const c of clients) c.ws.terminate();
     notes.close();
     if (supervisor) supervisor.close();
+    if (summaries) summaries.stop();
     if (teams) { if (teams.localServer) teams.localServer.close(); teams.close(); }
     await terminals.shutdown();
   } catch (err) {

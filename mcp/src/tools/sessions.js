@@ -1,6 +1,8 @@
 'use strict';
 // Sessions, tabs and folders: seeing them all, opening, naming, arranging and closing them.
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const { z, TARGET, json, line, ago, sessions, pick, findSession, findTab, onTab, label, AwError } = require('./common');
 const { sleep } = require('../agents');
 
@@ -8,6 +10,12 @@ const AGENT = z.enum(['claude', 'codex', 'opencode', 'agy']);
 const COLORS = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink', 'gray', 'none'];
 
 const newId = () => crypto.randomBytes(8).toString('hex');
+
+// The paragraphs the web terminal keeps on each session (lib/summaries.js), by session id; none while they are off.
+function readSummaries(dataDir) {
+  const read = (name) => JSON.parse(fs.readFileSync(path.join(dataDir, 'summaries', name), 'utf8'));
+  try { return read('settings.json').enabled ? read('summaries.json') : {}; } catch { return {}; }
+}
 
 // The shell is ready to be typed at once it is drawn and quiet.
 async function shellReady(ctx, tabId) {
@@ -83,7 +91,7 @@ async function startAgent(ctx, tabId, { agent, args, command, prompt }) {
 function register(tool, ctx) {
   tool('overview', {
     title: 'Overview of every session',
-    description: 'Every session in Agent Warehouse, in sidebar order: folder, tabs, which agent runs in each (claude, codex, opencode, agy) and its status (working, idle, needs_approval, needs_input, shell, running_command, exited), with the start of its last prompt and answer. Start here.',
+    description: 'Every session in Agent Warehouse, in sidebar order: folder, tabs, which agent runs in each (claude, codex, opencode, agy) and its status (working, idle, needs_approval, needs_input, shell, running_command, exited), with the start of its last prompt and answer. When the user has session summaries on, each session also has a paragraph on what it is about and when it was made: use it to tell sessions apart. Start here.',
     inputSchema: z.object({
       folder: z.string().optional().describe('Only the sessions of this folder'),
       status: z.array(z.string()).optional().describe('Only tabs with one of these statuses'),
@@ -122,11 +130,14 @@ function register(tool, ctx) {
     const all = list.flatMap((s) => s.tabs);
     const rows = new Map();
     for (let i = 0; i < all.length; i += 8) await Promise.all(all.slice(i, i + 8).map(async (t) => rows.set(t.id, await rowOf(t))));
+    const summaries = readSummaries(ctx.cfg.dataDir);
     const out = [];
     for (const s of list) {
       const tabs = s.tabs.map((t) => rows.get(t.id)).filter(Boolean);
       if (status && !tabs.length) continue;
-      out.push({ session: s.name, id: s.id, folder: s.folderName, color: s.color || undefined, teamsAgent: s.agent || undefined, tabs });
+      const known = summaries[s.id];
+      out.push({ session: s.name, id: s.id, folder: s.folderName, color: s.color || undefined, teamsAgent: s.agent || undefined,
+        summary: known?.text, summarized: known ? ago(known.at) : undefined, tabs });
     }
     return json({ sessions: out, folders: state.folders.map((f) => ({ name: f.name, id: f.id, color: f.color || undefined })) });
   }));
